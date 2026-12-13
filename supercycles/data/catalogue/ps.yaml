@@ -1,4 +1,6 @@
 # PS cycles. Injections are PSB cycles; bp_offset is relative to the PS cycle start.
+# parasitic: other bunches of the same cycle sent elsewhere. Every EAST cycle also sends one
+# bunch to nTOF (intensities from the reference spreadsheet: 0.35e13 with T8, 0.82e13 with T9 / TN).
 
 - id: AD
   name: "AD"
@@ -14,7 +16,7 @@
   length_bp: 1
   user: TOF
   colour: "#FFA500"
-  beam: {destination: nTOF}
+  beam: {destination: nTOF, intensity: 9.2e+12}
   injections:
     - {cycle: PSB.TOF, bp_offset: -1}
 
@@ -33,6 +35,8 @@
   user: EAST1
   colour: "#EE82EE"
   beam: {destination: EAST_T8, intensity: 8e+11, transmission: 0.8}
+  parasitic:
+    - {destination: nTOF, intensity: 3.5e+12}
   injections:
     - {cycle: PSB.EAST, bp_offset: -1}
 
@@ -42,6 +46,8 @@
   user: EAST1
   colour: "#EE82EE"
   beam: {destination: EAST_T9, intensity: 3e+11, transmission: 0.8}
+  parasitic:
+    - {destination: nTOF, intensity: 8.2e+12}
   injections:
     - {cycle: PSB.EAST, bp_offset: -1}
 
@@ -51,6 +57,8 @@
   user: EAST1
   colour: "#EE82EE"
   beam: {destination: EAST_TN, intensity: 3e+11, transmission: 0.8}
+  parasitic:
+    - {destination: nTOF, intensity: 8.2e+12}
   injections:
     - {cycle: PSB.EAST, bp_offset: -1}
 

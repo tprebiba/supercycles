@@ -58,12 +58,18 @@ intensity, transmission) and an explicit list of the upstream cycles injecting i
     - {cycle: PS.MTE, bp_offset: 0}
 ```
 
+A cycle can also send `parasitic` beams elsewhere: every EAST cycle sends one bunch to nTOF
+(`parasitic: [{destination: nTOF, intensity: 8.2e+12}]`). The deliverables count every beam, so the
+nTOF flux is that of the dedicated TOF cycles plus the parasitic bunches.
+
 Unknown fields (typos), unknown destinations, missing profile files and injections from the wrong
 machine are rejected when the catalogue is loaded.
 
 Each machine also has a 1-BP `Downtime` cycle type (`downtime: true`, no beam), used to block BPs
 without beam. A scenario can change a beam without touching the files:
-`load_catalogue().with_beam('SPS.SHiP', intensity=5.2e13)` returns a modified copy.
+`load_catalogue().with_beam('SPS.SHiP', intensity=5.2e13)` returns a modified copy
+(`destination='nTOF'` changes a parasitic beam), and `Schedule.set_beam()` / `reset_beam()` change
+a beam in an existing scenario.
 
 ### Supercycle
 - Fixed period in BP, common to all machines. The supercycle repeats: BP 0 is the last BP of the

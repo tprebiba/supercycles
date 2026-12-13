@@ -10,6 +10,12 @@ Naming convention
 A cycle type is identified by its *key* ``'<MACHINE>.<id>'``, e.g. ``'SPS.SFTPRO'``.
 The ``id`` is unique within a machine; the ``name`` is only a display label.
 
+Beams
+-----
+A cycle has at most one main ``beam`` (its destination gives its colour group, e.g. EAST_T8)
+and any number of ``parasitic`` beams: other bunches of the same cycle sent elsewhere, e.g. the
+nTOF bunch of every EAST cycle. ``cycle.beams`` lists them all; the deliverables count every one.
+
 Example
 -------
 >>> from supercycles import load_catalogue
@@ -86,12 +92,26 @@ class CycleType:
     average_power_MW: Optional[float] = None
     profile: Optional[str] = None                    # magnet current file in data/profiles/
     beam: Optional[Beam] = None                      # None = internal cycle (feeds the next machine)
+    parasitic: tuple = ()                            # tuple of Beam: other bunches of the same cycle
     injections: tuple = ()                           # tuple of Injection
     downtime: bool = False                           # True: the machine has no beam during this cycle
 
     @property
     def key(self) -> str:
         return f'{self.machine}.{self.id}'
+
+    @property
+    def beams(self) -> tuple:
+        """All beams of the cycle: the main one first, then the parasitic ones."""
+        return ((self.beam,) if self.beam is not None else ()) + tuple(self.parasitic)
+
+    def beam_to(self, destination: Optional[str] = None) -> Beam:
+        """The beam of the cycle going to destination (None: the main beam)."""
+        for beam in self.beams:
+            if destination is None or beam.destination == destination:
+                return beam
+        raise KeyError(f'{self.key} has no beam to {destination!r}; '
+                       f'its beams go to {[b.destination for b in self.beams]}')
 
     def __repr__(self):
         return f'CycleType({self.key}, {self.length_bp} BP)'
@@ -166,14 +186,20 @@ class Catalogue:
         if data.get('average_power_MW') is not None:
             data['average_power_MW'] = float(data['average_power_MW'])
         if data.get('beam') is not None:
-            beam = dict(data['beam'])
-            for field in ['intensity', 'transmission']:
-                if beam.get(field) is not None:
-                    beam[field] = float(beam[field])
-            data['beam'] = _build(Beam, beam, where + ' beam')
+            data['beam'] = self._build_beam(data['beam'], where + ' beam')
+        data['parasitic'] = tuple(self._build_beam(beam, where + ' parasitic beam')
+                                  for beam in data.get('parasitic') or [])
         injections = data.get('injections') or []
         data['injections'] = tuple(_build(Injection, inj, where + ' injection') for inj in injections)
         return _build(CycleType, dict(machine=machine, **data), where)
+
+    @staticmethod
+    def _build_beam(data, where):
+        beam = dict(data)
+        for field in ['intensity', 'transmission']:
+            if beam.get(field) is not None:
+                beam[field] = float(beam[field])
+        return _build(Beam, beam, where)
 
     # ------------------------------------------------------------------ checks
     def check(self):
@@ -182,8 +208,12 @@ class Catalogue:
         for key, cycle in self.cycles.items():
             if cycle.length_bp < 1:
                 problems.append(f'{key}: length_bp must be >= 1')
-            if cycle.beam is not None and cycle.beam.destination not in self.facilities:
-                problems.append(f'{key}: unknown destination {cycle.beam.destination!r}')
+            for beam in cycle.beams:
+                if beam.destination not in self.facilities:
+                    problems.append(f'{key}: unknown destination {beam.destination!r}')
+            destinations = [beam.destination for beam in cycle.beams]
+            if len(set(destinations)) != len(destinations):
+                problems.append(f'{key}: two beams to the same destination {destinations}')
             if cycle.profile is not None and not os.path.exists(
                     os.path.join(self.profile_directory, cycle.profile)):
                 problems.append(f'{key}: profile file {cycle.profile!r} not found')
@@ -230,51 +260,78 @@ class Catalogue:
         return time_ms / 1e3, current_A
 
     def with_beam(self, cycle_key: str, intensity: Optional[float] = None,
-                  transmission: Optional[float] = None) -> 'Catalogue':
+                  transmission: Optional[float] = None, destination: Optional[str] = None) -> 'Catalogue':
         """
-        Copy of the catalogue in which the beam of one cycle type is changed.
+        Copy of the catalogue in which one beam of one cycle type is changed: the main beam, or
+        the beam going to ``destination`` (e.g. the parasitic nTOF bunch of an EAST cycle).
         Use it to state a scenario assumption explicitly, e.g.
             cat = load_catalogue().with_beam('SPS.SHiP', intensity=5.2e13)
+            cat = load_catalogue().with_beam('PS.EAST_T8', intensity=4e12, destination='nTOF')
         The original catalogue is not modified.
         """
         cycle = self.cycle(cycle_key)
-        if cycle.beam is None:
+        if not cycle.beams:
             raise ValueError(f'{cycle_key} has no beam to modify')
+        old = cycle.beam_to(destination)
         changes = {}
         if intensity is not None:
             changes['intensity'] = float(intensity)
         if transmission is not None:
             changes['transmission'] = float(transmission)
-        new_cycle = dataclasses.replace(cycle, beam=dataclasses.replace(cycle.beam, **changes))
+        return self._replace_beam(cycle, old, dataclasses.replace(old, **changes))
 
-        new = copy.copy(self)
-        new.cycles = dict(self.cycles)
-        new.cycles[cycle.key] = new_cycle
-        return new
+    def without_beam_change(self, cycle_key: str, destination: Optional[str] = None,
+                            base: Optional['Catalogue'] = None) -> 'Catalogue':
+        """Copy in which one beam is back to its value in ``base`` (default: the catalogue of the files)."""
+        base = base if base is not None else load_catalogue(self.directory)
+        cycle = self.cycle(cycle_key)
+        return self._replace_beam(cycle, cycle.beam_to(destination), base.cycle(cycle_key).beam_to(destination))
+
+    def _replace_beam(self, cycle: CycleType, old: Beam, new: Beam) -> 'Catalogue':
+        """Copy of the catalogue in which beam ``old`` of ``cycle`` is replaced by ``new``."""
+        if old is cycle.beam:
+            new_cycle = dataclasses.replace(cycle, beam=new)
+        else:
+            new_cycle = dataclasses.replace(cycle, parasitic=tuple(new if b is old else b for b in cycle.parasitic))
+        catalogue = copy.copy(self)
+        catalogue.cycles = dict(self.cycles)
+        catalogue.cycles[cycle.key] = new_cycle
+        return catalogue
 
     def beam_changes(self, base: Optional['Catalogue'] = None) -> dict:
         """
         Beams changed with with_beam() relative to ``base`` (default: the catalogue of the files),
-        as {cycle key: {'intensity': ..., 'transmission': ...}} with only the changed fields.
+        with only the changed fields:
+            {cycle key: {'intensity': ..., 'transmission': ...,                    # main beam
+                         'parasitic': {destination: {'intensity': ..., ...}}}}     # parasitic beams
         with_beams(beam_changes()) applied to ``base`` gives this catalogue back.
         """
         base = base if base is not None else load_catalogue(self.directory)
         changes = {}
         for key, cycle in self.cycles.items():
             original = base.cycles.get(key)
-            if original is None or cycle.beam == original.beam or cycle.beam is None:
+            if original is None or cycle.beams == original.beams:
                 continue
-            changed = {field: getattr(cycle.beam, field) for field in ['intensity', 'transmission']
-                       if getattr(cycle.beam, field) != getattr(original.beam, field)}
+            changed = {}
+            if cycle.beam is not None and cycle.beam != original.beam:
+                changed.update(_changed_fields(cycle.beam, original.beam))
+            parasitic = {beam.destination: _changed_fields(beam, original.beam_to(beam.destination))
+                         for beam in cycle.parasitic if beam != original.beam_to(beam.destination)}
+            if parasitic:
+                changed['parasitic'] = parasitic
             if changed:
                 changes[key] = changed
         return changes
 
     def with_beams(self, changes: dict) -> 'Catalogue':
-        """Several with_beam() at once: changes = {cycle key: {'intensity': ..., 'transmission': ...}}."""
+        """Several with_beam() at once, with changes as given by beam_changes()."""
         catalogue = self
         for key, fields in (changes or {}).items():
-            catalogue = catalogue.with_beam(key, **fields)
+            fields = dict(fields)
+            for destination, beam_fields in (fields.pop('parasitic', None) or {}).items():
+                catalogue = catalogue.with_beam(key, destination=destination, **beam_fields)
+            if fields:
+                catalogue = catalogue.with_beam(key, **fields)
         return catalogue
 
     def to_dataframe(self) -> pd.DataFrame:
@@ -290,11 +347,19 @@ class Catalogue:
                 'destination': cycle.beam.destination if cycle.beam else None,
                 'intensity': cycle.beam.intensity if cycle.beam else None,
                 'transmission': cycle.beam.transmission if cycle.beam else None,
+                'parasitic': ', '.join(f'{b.destination} {b.intensity:.3g}' if b.intensity else b.destination
+                                       for b in cycle.parasitic),
                 'average_power_MW': cycle.average_power_MW,
                 'injections': ', '.join(f'{i.cycle}@{i.bp_offset:+d}' for i in cycle.injections),
                 'downtime': cycle.downtime,
             })
         return pd.DataFrame(rows)
+
+
+def _changed_fields(beam: Beam, original: Beam) -> dict:
+    """{'intensity': ..., 'transmission': ...} with the fields of beam that differ from original."""
+    return {field: getattr(beam, field) for field in ['intensity', 'transmission']
+            if getattr(beam, field) != getattr(original, field)}
 
 
 @functools.lru_cache(maxsize=None)

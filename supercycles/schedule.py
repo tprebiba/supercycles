@@ -211,6 +211,25 @@ class Schedule:
         factor = (100 - fixed) / scaled
         self.time_shares = {n: (v if n in keep else v * factor) for n, v in self.time_shares.items()}
 
+    def set_beam(self, cycle_key: str, intensity: Optional[float] = None, transmission: Optional[float] = None,
+                 destination: Optional[str] = None) -> None:
+        """
+        Change one beam assumption of this scenario (see Catalogue.with_beam): the main beam of a
+        cycle type, or its beam to ``destination`` (e.g. the parasitic nTOF bunch of PS.EAST_T8).
+        Every supercycle is rebuilt with the new catalogue; it is saved in 'catalogue_changes'.
+        """
+        self._use_catalogue(self.catalogue.with_beam(cycle_key, intensity, transmission, destination))
+
+    def reset_beam(self, cycle_key: str, destination: Optional[str] = None) -> None:
+        """One beam back to its value in the catalogue files (undoes set_beam)."""
+        self._use_catalogue(self.catalogue.without_beam_change(cycle_key, destination))
+
+    def _use_catalogue(self, catalogue: Catalogue) -> None:
+        """Rebuild every supercycle with another catalogue (same placements, other beams)."""
+        self.supercycles = {name: Supercycle.from_dict(sc.to_dict(), catalogue)
+                            for name, sc in self.supercycles.items()}
+        self.catalogue = catalogue
+
     # ------------------------------------------------------------------ saving
     def to_dict(self) -> dict:
         """Plain description of the scenario, as written in the YAML files."""

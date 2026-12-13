@@ -1,17 +1,19 @@
 """
-Shared pieces of the GUI: constants, small table / dialog helpers, and OpenScenario (a scenario
-open in the GUI, with its origin and its undo / redo history).
+Shared pieces of the GUI: constants, Qt compatibility names, small dialog helpers and the
+message bar shown under the header of the window.
+
+Qt is imported through matplotlib, so any installed binding works (PyQt5, PyQt6, PySide6).
+The few names that moved between Qt 5 and Qt 6 (QAction, QShortcut) are resolved here once.
 """
-import math
 import os
-from dataclasses import dataclass, field
 from typing import Optional
 
 from matplotlib.backends.qt_compat import QtCore, QtGui, QtWidgets
 from matplotlib.colors import to_hex
 
-from supercycles.schedule import Schedule
-
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
 FIGURE_STYLE = {'font.size': 8}   # figures are embedded in panels: smaller fonts than default
 # facilities shown as columns of the per-supercycle table (others are added after them)
 FACILITY_ORDER = ['NorthArea', 'SHiP', 'LHC', 'AWAKE', 'HiRadMat', 'nTOF', 'EAST_T8', 'EAST_T9',
@@ -19,66 +21,41 @@ FACILITY_ORDER = ['NorthArea', 'SHiP', 'LHC', 'AWAKE', 'HiRadMat', 'nTOF', 'EAST
 # repository root (contains the scenarios package): supercycles/gui/common.py -> 3 levels up
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MAX_UNDO = 100                    # undo points kept per scenario
+MAX_RECENT_FILES = 8              # File > Open recent
 INCREASE_COLOUR, DECREASE_COLOUR = '#257de0', '#ec4647'   # comparison bars: B above / below A
 
+# status colours (background, text), used by the message bar, the issue banner and the key numbers
+LEVEL_COLOURS = {
+    'info':    ('#e8f1fb', '#0c447c'),
+    'ok':      ('#eaf3de', '#27500a'),
+    'warning': ('#faeeda', '#633806'),
+    'error':   ('#fcebeb', '#791f1f'),
+}
+# overlay colours of the grid: hover, selection, drop preview (free / in the way)
+HOVER_COLOUR, SELECT_COLOUR = '#378add', '#185fa5'
+PREVIEW_OK_COLOUR, PREVIEW_BLOCKED_COLOUR = '#1d9e75', '#e24b4a'
+
+# ---------------------------------------------------------------------------
+# Qt names (Qt 5 / Qt 6)
+# ---------------------------------------------------------------------------
 Qt = QtCore.Qt
 QMessageBox = QtWidgets.QMessageBox
+QAction = QtGui.QAction if hasattr(QtGui, 'QAction') else QtWidgets.QAction
+QShortcut = QtGui.QShortcut if hasattr(QtGui, 'QShortcut') else QtWidgets.QShortcut
+Signal = QtCore.Signal            # matplotlib's qt_compat also provides it for PyQt
+
+
+def enum_value(member) -> int:
+    """Integer value of a Qt enum member (PyQt6 passes plain ints where the others pass enums)."""
+    return getattr(member, 'value', member)
 
 
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
-def format_value(value) -> str:
-    """Readable text for a table cell: integers as such, otherwise ~4 significant digits."""
-    if value is None or (isinstance(value, float) and math.isnan(value)):
-        return '–'
-    if isinstance(value, str):
-        return value
-    if float(value).is_integer() and abs(value) < 1e6:
-        return f'{int(value)}'
-    if abs(value) >= 1e6 or abs(value) < 1e-2:
-        return f'{value:.3e}'
-    if abs(value) >= 100:
-        return f'{value:.0f}'
-    return f'{value:.4g}'
-
-
-def make_table(selectable_rows=False) -> QtWidgets.QTableWidget:
-    table = QtWidgets.QTableWidget()
-    table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
-    table.verticalHeader().setVisible(False)
-    table.setAlternatingRowColors(True)
-    if selectable_rows:
-        table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
-        table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
-    return table
-
-
-def fill_table(table: QtWidgets.QTableWidget, dataframe, headers=None) -> None:
-    """Show a pandas DataFrame (index ignored) in a QTableWidget."""
-    table.clear()
-    table.setRowCount(len(dataframe))
-    table.setColumnCount(len(dataframe.columns))
-    table.setHorizontalHeaderLabels(headers or [str(c) for c in dataframe.columns])
-    for row, values in enumerate(dataframe.itertuples(index=False)):
-        for col, value in enumerate(values):
-            item = QtWidgets.QTableWidgetItem(format_value(value))
-            if not isinstance(value, str):
-                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            table.setItem(row, col, item)
-    table.resizeColumnsToContents()
-
-
-def titled(title: str, widget: QtWidgets.QWidget) -> QtWidgets.QGroupBox:
-    box = QtWidgets.QGroupBox(title)
-    layout = QtWidgets.QVBoxLayout(box)
-    layout.addWidget(widget)
-    return box
-
-
-def colour_icon(colour: str) -> QtGui.QIcon:
+def colour_icon(colour: str, size: int = 12) -> QtGui.QIcon:
     """Small square of a cycle colour, for the palette and the menus."""
-    pixmap = QtGui.QPixmap(12, 12)
+    pixmap = QtGui.QPixmap(size, size)
     pixmap.fill(QtGui.QColor(to_hex(colour)))
     return QtGui.QIcon(pixmap)
 
@@ -102,24 +79,63 @@ def describe(placements) -> str:
     return ', '.join(f'{p.cycle.key} at BP {p.start_bp}' for p in placements)
 
 
-# ---------------------------------------------------------------------------
-# An open scenario, with its origin and its edit history
-# ---------------------------------------------------------------------------
-@dataclass
-class OpenScenario:
-    schedule: Schedule
-    source: str                       # 'module' (scenarios package), 'file' (YAML) or 'new'
-    module: object = None             # scenarios package module, for source == 'module'
-    path: Optional[str] = None        # YAML file, for source == 'file'
-    dirty: bool = False               # changed since loaded / saved
-    undo: list = field(default_factory=list)   # [(label, Schedule before the edit)]
-    redo: list = field(default_factory=list)
+def styled_label(text: str = '', level: str = 'info') -> QtWidgets.QLabel:
+    """A label with the background and text colours of a status level (see LEVEL_COLOURS)."""
+    label = QtWidgets.QLabel(text)
+    set_level(label, level)
+    return label
 
-    def saved_version(self) -> Optional[Schedule]:
-        """The scenario as on disk (None for a new, never saved one)."""
-        if self.source == 'module':
-            return Schedule.from_scenario(self.module)
-        if self.source == 'file':
-            return Schedule.load(self.path)
-        return None
 
+def set_level(label: QtWidgets.QLabel, level: str) -> None:
+    background, foreground = LEVEL_COLOURS[level]
+    label.setStyleSheet(f'background: {background}; color: {foreground}; '
+                        f'border-radius: 4px; padding: 4px 8px;')
+
+
+def titled(title: str, widget: QtWidgets.QWidget) -> QtWidgets.QGroupBox:
+    box = QtWidgets.QGroupBox(title)
+    layout = QtWidgets.QVBoxLayout(box)
+    layout.setContentsMargins(4, 4, 4, 4)
+    layout.addWidget(widget)
+    return box
+
+
+# ---------------------------------------------------------------------------
+# Message bar
+# ---------------------------------------------------------------------------
+class MessageBar(QtWidgets.QFrame):
+    """
+    One line under the header for the result of the last action: what was done (info, fades
+    after a few seconds) or why it was not possible (error, stays until the next message or ×).
+    Replaces the pop-ups of the previous version: the work is never interrupted.
+    """
+    TIMEOUT_MS = {'info': 4000, 'ok': 4000, 'warning': 10000, 'error': 0}   # 0 = stays
+
+    def __init__(self):
+        super().__init__()
+        self.label = QtWidgets.QLabel()
+        self.label.setWordWrap(True)
+        self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        close = QtWidgets.QToolButton()
+        close.setText('×')
+        close.setAutoRaise(True)
+        close.setToolTip('Hide this message')
+        close.clicked.connect(self.hide)
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(8, 2, 2, 2)
+        layout.addWidget(self.label, stretch=1)
+        layout.addWidget(close)
+        self.timer = QtCore.QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.hide)
+        self.hide()
+
+    def show_message(self, text: str, level: str = 'info') -> None:
+        background, foreground = LEVEL_COLOURS[level]
+        self.setStyleSheet(f'MessageBar {{ background: {background}; border-radius: 4px; }}'
+                           f'QLabel {{ color: {foreground}; }}')
+        self.label.setText(text)
+        self.show()
+        self.timer.stop()
+        if self.TIMEOUT_MS[level]:
+            self.timer.start(self.TIMEOUT_MS[level])

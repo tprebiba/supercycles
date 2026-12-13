@@ -526,15 +526,15 @@ class Supercycle:
         protons_per_supercycle is NaN when the intensity of a cycle is not in the catalogue.
         Flux and current are over the time the delivering machine has beam: in a supercycle with
         downtime (e.g. PSB down a quarter of the time) they are the values while the beam is on.
+        Parasitic beams count like the main ones: for nTOF, cycles_per_supercycle counts the
+        dedicated TOF cycles plus the EAST cycles that send it a bunch.
         """
         rows = {}
         for placement in self.placements.values():
-            beam = placement.cycle.beam
-            if beam is None:
-                continue
-            row = rows.setdefault(beam.destination, {'cycles_per_supercycle': 0, 'protons': 0.0})
-            row['cycles_per_supercycle'] += 1
-            row['protons'] = np.nan if beam.delivered is None else row['protons'] + beam.delivered
+            for beam in placement.cycle.beams:              # main beam, then parasitic beams
+                row = rows.setdefault(beam.destination, {'cycles_per_supercycle': 0, 'protons': 0.0})
+                row['cycles_per_supercycle'] += 1
+                row['protons'] = np.nan if beam.delivered is None else row['protons'] + beam.delivered
 
         table = []
         for facility_id, row in rows.items():
