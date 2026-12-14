@@ -30,11 +30,11 @@ supercycles/
                                editing, YAML files (save / load), compare_schedules
     plotting.py                plot_supercycle, plot_magnet_current
     gui/                       scenario viewer and editor (Qt):
-        main_window.py             window, open scenarios and file menu, views (view mode)
-        editing.py                 edit-mode operations (EditingMixin of the main window)
-        edit_widgets.py            cycle palette, drag-and-drop grid canvas, new-supercycle dialog
-        compare_window.py          comparison of two scenarios
-        common.py                  constants, table helpers, OpenScenario (scenario + undo history)
+        editor.py                  Editor: open scenarios, locks, undo / redo, every edit (no widgets)
+        window.py                  ScenarioViewer: main window and its tabs
+        grid.py                    supercycle plot with mouse and keyboard editing
+        compare.py                 Compare tab
+        widgets.py                 tables (key values in bold), key numbers, cycle palette, dialogs
     data/catalogue/*.yaml      machines & limits, facilities, cycle types of PSB / PS / SPS
     data/profiles/*.csv        SPS magnet current profiles
 scenarios/                     one module per scenario of the reference spreadsheet (see below)
@@ -179,34 +179,58 @@ placements without `id` are added with `add()` (their injections follow), and
 
 ## Scenario viewer and editor
 
-The GUI (`supercycles/gui/`) displays and forwards edits; all numbers and all changes go through
-`Supercycle` and `Schedule`.
+The GUI (`supercycles/gui/`) shows scenarios and forwards edits; every number and every change
+goes through `Supercycle` and `Schedule`. It needs one Qt binding: `pip install PyQt6` (PyQt5 and
+PySide6 work too).
 
 ```
 python -m supercycles.gui                   # from the repository root
-python -m supercycles.gui run4_ship_ft9p6   # open a given scenario of the package
-python -m supercycles.gui my_scenario.yaml  # open a scenario file
+python -m supercycles.gui run4_ship_ft9p6   # a given scenario of the package
+python -m supercycles.gui my_scenario.yaml  # a scenario file
 ```
 
-- **View mode** (default): the run settings and the availability of each machine, the list of
-  supercycles (click one to plot it with the SPS magnet current, its `validate()` result and what
-  it delivers), the facility numbers per supercycle and over the run, and the time sharing.
-- **Edit mode** (Ctrl+E):
-  - supercycles table: double-click a name or a share to change it; add (empty, or a copy of any
-    supercycle of any open scenario), duplicate, remove, reorder, in/out of the averages,
-    rescale the shares to 100 %; the run length becomes editable;
-  - supercycle plot: drag a cycle from the palette onto the grid (if something is in the way you
-    can replace it, or insert the cycle and lengthen the supercycle), double-click a palette entry to
-    append it at the end, right-click the grid to insert / remove cycles and BPs, fill the free
-    BPs, or clear a machine; set the period directly;
-  - undo / redo (Ctrl+Z / Ctrl+Shift+Z), and a pop-up when an edit breaks a limit (length, power).
-- **File**: new scenario (from scratch), open / save / save as (YAML), duplicate, revert. The
-  modules of `scenarios/` are never modified: an edited one is marked `*` and saved with *Save as*.
-- **Tools > Compare scenarios** (Ctrl+K): any two open scenarios (and the saved version of an
-  edited one) side by side: facilities (with a chart of the relative changes), supercycles,
-  cycles and run.
+**The window**
+- Top: the scenario (drop-down, `*` = unsaved changes), the lock, a message bar with the result of
+  the last action, and the key numbers: ISOLDE average current, nTOF and East T8 / T9 / TN average
+  fluxes, SHiP protons per run, North Area spills per run, highest SPS power against its limit.
+- Left: the run (length, availability per machine, supercycles left out of the averages) and the
+  supercycles with their share of the run. Click one to show it.
+- Tabs:
+  - *Supercycle*: grid, `validate()` result, SPS magnet current, what one repetition delivers;
+  - *Facilities*: cycles, protons, fluxes and currents over the run;
+  - *Beams*: the intensity assumptions, main and parasitic beams;
+  - *Time sharing*: chart of the shares;
+  - *Compare*: any two open scenarios, or an edited one against its saved version. It shows the
+    key numbers, the facilities with a chart of the relative changes, the supercycles, the beams
+    that differ, and two supercycles one above the other with the differing BPs in red.
+- In every table the figure of merit of each facility is in bold: the current for ISOLDE; the
+  flux for nTOF and the East Area; cycles and protons for the North Area, SHiP, AWAKE and
+  HiRadMat; cycles for the LHC. Tables can be sorted, copied (Ctrl+C) and exported to CSV
+  (right-click).
 
-It needs one Qt binding: `pip install PyQt6` (PyQt5 and PySide6 work too).
+**Locks and files**
+- Every scenario read from disk (package or YAML file) opens locked. Ctrl+E unlocks the scenario
+  shown; File > Duplicate (Ctrl+D) and File > New give editable scenarios.
+- Files are written only by Save / Save as. The modules of `scenarios/` are never written: Save
+  goes to Save as and writes a YAML file. Saving over a YAML file asks once.
+
+**Editing (unlocked)**
+- Supercycles table: double-click a name or a share to change it, tick *Avg.* to include the
+  supercycle in the averages. The buttons add (empty, or a copy of any open supercycle),
+  duplicate, remove, reorder and rescale the shares to 100 %. The run length can be typed in.
+- Grid:
+  - drag a cycle from the palette (searchable, grouped by destination). A preview shows where it
+    lands (green) and what it replaces (red). Drop to place; Shift+drop to insert, which
+    lengthens the supercycle;
+  - click a cycle to select it with its injections. Drag it to move it, ←/→ to move it by one BP,
+    Delete to remove it;
+  - right-click for the rest: insert or remove BPs, fill the free BPs, clear a machine, remove and
+    close the gap. The period can be typed above the grid.
+- Beams tab: double-click an intensity or a transmission to change it for the whole scenario.
+  The change is saved with the scenario; the catalogue files are not touched. Values that differ
+  from the catalogue are in bold; right-click a row to reset it.
+- Undo / redo: Ctrl+Z / Ctrl+Shift+Z. A refused edit changes nothing and says why in the message
+  bar. An edit that makes a supercycle exceed a limit (length, power) is done, with a warning.
 
 <br/><img src='images/gui_scenario_viewer.png' width='850'>
 
