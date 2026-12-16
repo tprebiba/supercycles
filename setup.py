@@ -11,7 +11,7 @@ setup(
     url='',
     author='Tirsi Prebibaj',
     packages=find_packages(exclude=['tests', 'tests.*']),
-    package_data={'supercycles': ['data/catalogue/*.yaml', 'data/profiles/*.csv']},
+    package_data={'supercycles': ['data/catalogue/*.yaml', 'data/profiles/*.csv', 'optimizer/problems/*.yaml']},
     install_requires=[
         'numpy>=1.23.4',
         'scipy>=1.9.3',
@@ -21,6 +21,7 @@ setup(
         ],
     extras_require={
         'gui': ['PyQt6'],   # any of PyQt5, PyQt6, PySide6 works (imported through matplotlib)
+        'optimizer': ['ortools'],   # CP-SAT placement of supercycles.optimizer
         },
     )
 

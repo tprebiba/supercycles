@@ -6,6 +6,8 @@ supercycles: modelling of supercycles and beam sharing in the CERN injectors (PS
     Schedule     time sharing of a run between supercycles, and what the run delivers
     plotting     plot_supercycle, plot_magnet_current
     gui          scenario viewer and editor:  python -m supercycles.gui  (needs PyQt5, PyQt6 or PySide6)
+    optimizer    from targets and constraints to a scenario:  from supercycles.optimizer import optimize
+                 (needs ortools; not imported here so that the core works without it)
 """
 from supercycles._version import __version__
 from supercycles.catalogue import (Beam, Catalogue, CatalogueError, CycleType, Facility,

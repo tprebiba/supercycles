@@ -1,0 +1,84 @@
+# Problem file of the scenario generator (supercycles.optimizer): Run 4 pushed, every user at least as by hand
+name: Run 4 pushed, every user at least as by hand
+description: 'Same requests as run4_pushed. Every user gets at least what the hand-made scenario gives it (SHiP,
+  ISOLDE, nTOF, East, LHC, AWAKE, HiRadMat, MD); then as many NA spills as possible. The optimizer finds the hand-made
+  SPS compositions again. SPS order: zeros at the end, SHiP never right after a zero (it follows an SFT-like cycle),
+  the parallel MD right in front of an SFT cycle. No supercycle longer than 60 s.'
+start: run4_ship_ft9p6_pushed_sps_power
+reference: null
+compare_with: null
+run_length_hours: 5148.0
+beam_changes: {}
+power_limits_MW: {}
+max_supercycle_length_s: 60.0
+supercycles:
+- {name: Physics, share: 23.2}
+- name: Physics with parallel MD
+  share: 15.84
+  required: {PS.MD: 1, PSB.MD: 1, SPS.MD_parallel: 1}
+  max_length_bp: 49
+- name: LHC filling
+  share: 12.0
+  required: {SPS.LHC_filling: 1}
+  max_length_bp: 32
+- name: LHC setup
+  share: 8.0
+  required: {PS.MD_short: 1, PSB.MD: 1, SPS.LHC_pilot_2inj: 1}
+  max_length_bp: 35
+- {name: Dedicated MD, share: 4.32, keep: true, in_averages: false}
+- name: Thursday MD (long parallel)
+  share: 2.88
+  required: {SPS.MD_dedicated: 1}
+  max_length_bp: 45
+- name: AWAKE
+  share: 7.84
+  required: {PS.MD_short: 1, PSB.MD: 1, SPS.AWAKE: 2}
+  max_length_bp: 40
+- name: AWAKE with parallel MD
+  share: 2.32
+  required: {PS.MD: 1, PSB.MD: 1, SPS.AWAKE: 2, SPS.MD_parallel: 1}
+  max_length_bp: 43
+- name: HiRadMat
+  share: 2.8
+  required: {SPS.HIRADMT2: 1}
+  max_length_bp: 45
+- name: Scrubbing
+  share: 0.8
+  required: {SPS.Scrubbing: 1}
+  max_length_bp: 45
+- {name: Downtime, share: 20.0, keep: true, in_averages: false}
+targets:
+- {kind: at_least, facility: SHiP, quantity: protons_per_run, value: 1.0, of_reference: true}
+- {kind: at_least, facility: ISOLDE, quantity: average_current_uA, value: 1.0, of_reference: true}
+- {kind: at_least, facility: nTOF, quantity: average_flux_p_per_s, value: 1.0, of_reference: true}
+- {kind: at_least, facility: EAST_T8, quantity: average_flux_p_per_s, value: 1.0, of_reference: true}
+- {kind: at_least, facility: EAST_T9, quantity: average_flux_p_per_s, value: 1.0, of_reference: true}
+- {kind: at_least, facility: EAST_TN, quantity: average_flux_p_per_s, value: 1.0, of_reference: true}
+- {kind: at_least, facility: LHC, quantity: cycles_per_run, value: 1.0, of_reference: true}
+- {kind: at_least, facility: AWAKE, quantity: cycles_per_run, value: 1.0, of_reference: true}
+- {kind: at_least, facility: HiRadMat, quantity: cycles_per_run, value: 1.0, of_reference: true}
+- {kind: at_least, facility: MD, quantity: cycles_per_run, value: 1.0, of_reference: true}
+- {kind: maximize, facility: NorthArea, quantity: cycles_per_run}
+rules:
+- rule: preceded_by
+  cycles: [PS.LHC_filling, PS.LHC_pilot, PS.HiRadMat, PS.Scrubbing, PS.SPSMD_dedicated]
+  by: PS.dG
+- rule: at_the_end
+  cycles: [SPS.Zero]
+- {rule: never_after, cycle: SPS.SHiP, other: SPS.Zero, gap: 0}
+- rule: just_before
+  cycle: SPS.MD_parallel
+  before: [SPS.SFTLONG, SPS.SFTPRO]
+regularity:
+  nTOF: [0.8, 1.2]
+  EAST_T8: [0.8, 1.2]
+  EAST_T9: [0.5, 1.5]
+  EAST_TN: [0.5, 1.5]
+  ISOLDE: [0.8, 1.2]
+min_fill: {PS.EAST_T8: 1, PS.EAST_T9: 1, PS.EAST_TN: 1, PS.TOF: 1}
+choices:
+  SPS.SFTLONG: [0, 3]
+  SPS.SHiP: [0, 12]
+fill: [PS.EAST_T8, PS.EAST_T9, PS.EAST_TN, PS.TOF]
+fillers: {SPS: SPS.Zero, PS: PS.ZERO, PSB: PSB.ISOLDE}
+max_extra_bps: 6

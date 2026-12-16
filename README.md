@@ -18,6 +18,7 @@ pip install git+https://github.com/tprebiba/supercycles.git
 Requirements: Python ≥ 3.8, `numpy`, `scipy`, `pandas`, `matplotlib`, `pyyaml`. The GUI also needs
 one Qt binding (PyQt5, PyQt6 or PySide6): `pip install PyQt6`, or install the package with its
 `gui` extra, e.g. `pip install -e ".[gui]"` from the repository root.
+The optimizer and the scenario generator need OR-tools: `pip install ortools`, or the `optimizer` extra.
 
 
 ## Structure
@@ -35,11 +36,21 @@ supercycles/
         grid.py                    supercycle plot with mouse and keyboard editing
         compare.py                 Compare tab
         widgets.py                 tables (key values in bold), key numbers, cycle palette, dialogs
+    optimizer/                 from what is asked to a scenario (needs ortools):
+        specification.py           problem files (YAML): Specification, SupercycleRequest
+        problem.py                 Problem, Role, targets AtLeast / AtMost / Maximize
+        rules.py                   order rules (JustAfter, NeverBefore, PrecededBy, AtTheEnd, ...), as in timing-lic
+        sharing.py                 run level: compositions, hours and fill of the supercycles (MILP)
+        placement.py               one supercycle on the BP grid (CP-SAT)
+        footprint.py               a cycle type with its injections: BPs, protons, energy
+        optimize.py                optimize(problem) -> Result; Infeasible says what cannot be met
+        problems/*.yaml            example problems
+        gui/                       scenario generator (Qt): window, pages, results, checklist (summary.py)
     data/catalogue/*.yaml      machines & limits, facilities, cycle types of PSB / PS / SPS
     data/profiles/*.csv        SPS magnet current profiles
 scenarios/                     one module per scenario of the reference spreadsheet (see below)
 examples/                      01_catalogue, 02_build_supercycle, 03_checks_and_deliverables,
-                               04_plotting, 05_scenarios, 06_edit_save_compare
+                               04_plotting, 05_scenarios, 06_edit_save_compare, 07_optimizer
 ```
 
 ### Catalogue
@@ -233,6 +244,119 @@ python -m supercycles.gui my_scenario.yaml  # a scenario file
   bar. An edit that makes a supercycle exceed a limit (length, power) is done, with a warning.
 
 <br/><img src='images/gui_scenario_viewer.png' width='850'>
+
+
+## Scenario generator (optimizer)
+
+`supercycles/optimizer/` builds a scenario from what is asked, instead of by hand. What is asked is
+a **problem file** (YAML); the **scenario generator** (`python -m supercycles.optimizer.gui`) edits
+it, generates the scenario, compares it with a reference and hands it over to the scenario viewer.
+The generated scenario is an ordinary `Schedule`: every number comes from the core, it is saved as
+YAML and opened, edited and compared in the viewer like any other. Needs OR-tools
+(`pip install ortools`).
+
+```
+python -m supercycles.optimizer.gui                       # the first example problem
+python -m supercycles.optimizer.gui run4_ship_5p2e13      # an example problem by name
+python -m supercycles.optimizer.gui my_problem.yaml       # a problem file
+python -m supercycles.optimizer.gui --start run3          # a new problem from a scenario
+```
+
+<br/><img src='images/scenario_generator.png' width='850'>
+
+**What is asked** (a problem file, `optimizer/specification.py`), from the most binding to the most free:
+
+| | In the generator | In the file |
+|---|---|---|
+| Machine limits: SPS power (supercycle average), longest supercycle, beam intensities | 1 Limits & beams | `power_limits_MW`, `max_supercycle_length_s`, `beam_changes` |
+| Requests, not negotiated: share of the run of each supercycle (fixed, or free within bounds), the cycles it must contain, its longest length (keeps the rate of its LHC / AWAKE / MD cycles), or kept as it is | 2 Supercycles | `supercycles` |
+| Must meet: hard targets, absolute or relative to the reference, e.g. SHiP ≥ 4e19 protons, never fewer LHC cycles than the reference | 3 Targets | `targets` (`at_least`, `at_most`) |
+| Wishes: soft targets with a weight, e.g. nTOF flux ≥ its Run 3 value | 3 Targets | `hard: false` |
+| Objective: as much as possible of, e.g., NA spills and ISOLDE current | 3 Targets | `maximize` |
+| Order rules, e.g. a dG right before the LHC-type PS cycles, the SPS zeros at the end, SHiP never right after a zero, the parallel MD right in front of an SFT cycle ("Add a set of rules"); fairness bands, hard (every user gets beam in every supercycle); minimum PS users per supercycle | 4 Rules & fairness | `rules`, `regularity`, `min_fill` |
+| Freedom: cycles the generator may add, min-max per supercycle (e.g. 0-3 SFTLONG, 0-12 SHiP), PS users sharing the free PS BPs, fillers | 5 Freedom | `choices`, `fill`, `fillers` |
+
+Three scenarios can be named: the **start** (where the supercycles and their requests come from), the
+**reference** (the values of the "× reference" targets, e.g. never fewer LHC cycles than in Run 3) and
+the scenario to **compare with** (e.g. a hand-made sheet).
+
+The **checklist** on the right of the generator lists all of it in words; after Generate it shows what
+the scenario achieves next to each line (✓ met, ✗ not met, ! wish short). The last two columns do the
+same for the compared scenario: whether a hand-made sheet respects the problem, line by line (order
+rules included). If the hard targets cannot all be met, the generator says which one and the best
+value found ("SHiP protons / run ≥ 6e19: best found 5.48e19, -8.7 %"). The *Result* page shows the key
+numbers against the compared scenario, the supercycles, and each generated supercycle drawn above the
+compared one of the same name. *Open in the scenario viewer* (Ctrl+K) opens it there (locked: Ctrl+D
+for an editable copy).
+
+Example problems (`supercycles/optimizer/problems/`), all with no supercycle longer than 60 s:
+`run4_pushed` (Run 4 with SHiP and SFTLONG, SPS power at its limit, requests of the hand-made sheet),
+`run4_pushed_every_user` (every user at least as by hand), `run4_ship_5p2e13` (5.2e13 per SHiP cycle),
+`run3_to_run4` (from Run 3, with generic principles; compared with the hand-made Run 4 sheet).
+
+**From Python** (`examples/07_optimizer.py`):
+
+```python
+from supercycles.optimizer import optimize
+from supercycles.optimizer.specification import Specification, presets
+
+spec = Specification.load(presets()['run4_pushed'])     # or Specification.from_scenario('run3', ...)
+result = optimize(spec.build(), progress=print)          # 10-60 s
+result.targets_table()                                    # asked, predicted, achieved, met
+result.roles_table()                                      # share, length, SPS sequence, power, PS / PSB
+result.schedule.save('run4_generated.yaml')               # python -m supercycles.gui run4_generated.yaml
+```
+
+**How it solves** (three levels, each a small model):
+
+| Level | Decides | Model |
+|---|---|---|
+| Run (`sharing.py`) | the composition of every supercycle (counts of SFTLONG, SHiP, Zero, ...; length), its hours, and its PS / PSB fill in whole cycles (EAST, TOF, ZERO, ISOLDE) | MILP, scipy / HiGHS |
+| Placement (`placement.py`) | where every cycle goes on the BP grid, with the order rules | CP-SAT, OR-tools |
+| Evaluation | everything delivered | `Supercycle` / `Schedule` |
+
+The run level is linear: for a given composition, what a supercycle delivers per hour is fixed, and
+the SPS power limit is linear in the counts (average power = sum n P t / T). It is solved in steps:
+first with a relaxed fill (which also bounds the best possible objective), then with whole cycles,
+then improving one supercycle at a time; the result says how far it can be from the best possible
+plan (0.01 % in the examples). The placement is the model of the timing-lic scheduler
+(`acc-co/timing/timing-lic`, `timing-lic-scheduler/bcd_model_cp_sat.py`), rewritten for the
+catalogue: one boolean per (cycle type, start BP), every BP of every machine used once, min / max
+counts, templated cycles and the same order rules (`JustAfter`, `JustBefore`, `NeverAfter`,
+`NeverBefore`, `MaxInARow`, `MinDistance`, plus `PrecededBy` / `FollowedBy` and `AtTheEnd`), and
+the requested cycles that come several times (2 AWAKE, 3 parallel MDs) spread evenly. Additions: the
+supercycle wraps around, and the SPS power limit. The run level already skips the compositions that
+the rules forbid (e.g. 2 parallel MDs but one SFTLONG, with "MD right in front of an SFT cycle");
+when a supercycle has no possible composition left, the generator says which rule is the reason.
+
+**Results of the examples** (against the hand-made Run 4 sheet, NA 1.887e5 spills per run):
+- `run4_pushed_every_user`: the generator finds the hand-made SPS composition in all 9 supercycles and
+  the same NA spills. Within this model the hand-made scenario cannot be improved without taking
+  something from someone.
+- `run4_pushed` (requests of the hand-made sheet): +0.5 % NA spills, the hand-made composition in 8
+  of the 9 supercycles (Physics SFTLONG + 5 SHiP + 3 Zero). The longest supercycle decides Physics:
+  without the 60 s limit it becomes SFTLONG + 8 SHiP (61 BP, 73 s) for +3.5 % NA spills; at 62.4 s
+  SFTLONG + 6 SHiP + 2 Zero.
+- `run3_to_run4` (from Run 3; the Run 4 calendar, beams and the 2-injection LHC pilot are inputs, the
+  rest generic principles, see the problem description): +3.4 % NA spills, +1.3 % ISOLDE current, nTOF
+  and East at their Run 3 fluxes, MD +9 %, with the hand-made Physics, Physics with parallel MD, LHC
+  filling and HiRadMat compositions. LHC and AWAKE get +5 % and +1 % against Run 3 instead of +15 % and
+  +7 % by hand (the hand-made LHC setup is 35 BP, shorter than Run 3's 46 BP). The hand-made sheet
+  respects every limit, request, hard target and fairness band of this problem (only the new SPS order
+  conventions not): the generated scenario is at least as good under these principles.
+- Without the maximum lengths and the fairness bands: +50 % NA spills, by making 90 s supercycles
+  (fewer LHC / AWAKE / MD cycles per hour) and giving each PS user its beam in a few supercycles only.
+  These rules are what the hand-made sheets respect without writing it down.
+- `run4_ship_5p2e13`: +34 % NA spills against `run4_pushed` (2.53e5), ISOLDE 1.53 µA, nTOF and East
+  at their Run 3 fluxes.
+- The SPS order conventions (zeros at the end, SHiP never right after a zero, the parallel MD right in
+  front of an SFT cycle) change the order of the cycles, not the numbers. With them, the Run 3 request
+  of 3 parallel MDs in a 45 BP supercycle cannot give each MD its SFTLONG (3 SFTLONG need at least
+  61 BP for the SPS power).
+
+Not modelled yet: PS power or RMS limits (the PS ZERO cycles come only from the competition with
+ISOLDE for the PSB BPs), AD, ion cycles, an NA duty factor (only the longest supercycle). A
+power limit set in the generator is not stored in scenario files (only beam changes are).
 
 
 ## Relevant presentations and notes
