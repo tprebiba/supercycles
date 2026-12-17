@@ -3,7 +3,7 @@ The editing pages of the scenario generator, one per kind of input:
 
     LimitsPage        run length, machine limits, beam assumptions
     SupercyclesPage   the requests: one supercycle per row, details of the selected one below
-    TargetsPage       must / wish / maximize
+    TargetsPage       one target per deliverable: at least / aim / at most / maximize
     RulesPage         order rules, fairness bands, minimum PS users per supercycle
     FreedomPage       what the generator may add or choose, solver time limits
 
@@ -16,11 +16,11 @@ from matplotlib.backends.qt_compat import QtCore, QtGui, QtWidgets
 
 from supercycles.catalogue import load_catalogue
 from supercycles.optimizer import rules as rule_types
-from supercycles.optimizer.gui.editors import (CountsEditor, CycleCombo, bold_font, combo, note, number_text,
-                                               parse_number, section, spin)
+from supercycles.optimizer.gui.editors import (CountsEditor, bold_font, combo, note, number_text, parse_number,
+                                               section, spin, status_colour)
 from supercycles.optimizer.gui.summary import QUANTITY_NAMES, number
-from supercycles.optimizer.problem import AtLeast, AtMost, Maximize
-from supercycles.optimizer.specification import RULE_SETS, SupercycleRequest
+from supercycles.optimizer.problem import Target
+from supercycles.optimizer.specification import RULE_SETS, TARGET_SETS, SupercycleRequest, with_targets
 
 Qt = QtCore.Qt
 
@@ -207,7 +207,7 @@ class SupercyclesPage(QtWidgets.QWidget):
         self.name.editingFinished.connect(self._detail_changed)
         self.keep = QtWidgets.QCheckBox('Keep as it is in the start scenario (not generated)')
         self.share = spin(0, 100, 0, decimals=3, suffix=' %', step=0.5)
-        self.share_free = QtWidgets.QCheckBox('Free: the generator chooses between')
+        self.share_free = QtWidgets.QCheckBox('Free: the generator chooses between')     # share_range
         self.share_min = spin(0, 100, 0, decimals=2, suffix=' %')
         self.share_max = spin(0, 100, 100, decimals=2, suffix=' %')
         self.in_averages = QtWidgets.QCheckBox('Counted in the averaged fluxes and currents')
@@ -270,10 +270,11 @@ class SupercyclesPage(QtWidgets.QWidget):
             self._overview_row(request)
         self.overview.resizeColumnsToContents()
         self.overview.horizontalHeader().setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.Stretch)
-        total = sum(r.share for r in spec.supercycles if not r.share_free)
-        free = any(r.share_free for r in spec.supercycles)
+        total = sum(r.share for r in spec.supercycles if r.share_range is None)
+        free = any(r.share_range is not None for r in spec.supercycles)
         self.total.setText(f'Fixed shares: {total:.3g} %' + (' (+ free shares)' if free else ''))
-        self.total.setStyleSheet('' if free or abs(total - 100) < 0.05 else 'color: #a32d2d; font-weight: 600;')
+        self.total.setStyleSheet('' if free or abs(total - 100) < 0.05
+                                 else f'color: {status_colour("fail").name()}; font-weight: 600;')
         self._filling = False
         row = min(max(row, 0), len(spec.supercycles) - 1)
         self.overview.setCurrentCell(row, 0)
@@ -282,8 +283,8 @@ class SupercyclesPage(QtWidgets.QWidget):
     def _overview_row(self, request: SupercycleRequest) -> None:
         row = self.overview.rowCount()
         self.overview.insertRow(row)
-        if request.share_free:
-            share = f'{request.share_min:g}-{request.share_max:g} % (free)'
+        if request.share_range is not None:
+            share = f'{request.share_range[0]:g}-{request.share_range[1]:g} % (free)'
         else:
             share = f'🔒 {request.share:g} %'
         contents = 'kept as in the start scenario' if request.keep else (
@@ -308,9 +309,10 @@ class SupercyclesPage(QtWidgets.QWidget):
         self.name.setText(request.name)
         self.keep.setChecked(request.keep)
         self.share.setValue(request.share)
-        self.share_free.setChecked(request.share_free)
-        self.share_min.setValue(request.share_min)
-        self.share_max.setValue(request.share_max)
+        low, high = request.share_range or (0.0, 100.0)
+        self.share_free.setChecked(request.share_range is not None)
+        self.share_min.setValue(low)
+        self.share_max.setValue(high)
         self.in_averages.setChecked(request.in_averages)
         self.max_length.setValue(request.max_length_bp or 0)
         self.required.set_values(request.required)
@@ -324,9 +326,10 @@ class SupercyclesPage(QtWidgets.QWidget):
         for widget in (self.max_length, self.required, self.own_choices):
             widget.setEnabled(generated)
         self.choices.setEnabled(generated and request.choices is not None)
-        self.share.setEnabled(not request.share_free)
-        self.share_min.setEnabled(request.share_free)
-        self.share_max.setEnabled(request.share_free)
+        free = request.share_range is not None
+        self.share.setEnabled(not free)
+        self.share_min.setEnabled(free)
+        self.share_max.setEnabled(free)
 
     # ------------------------------------------------------------------ edits
     def _current(self):
@@ -348,9 +351,8 @@ class SupercyclesPage(QtWidgets.QWidget):
                 request.name = name
         request.keep = self.keep.isChecked()
         request.share = round(self.share.value(), 6)
-        request.share_free = self.share_free.isChecked()
-        request.share_min = self.share_min.value()
-        request.share_max = self.share_max.value()
+        request.share_range = ((self.share_min.value(), self.share_max.value()) if self.share_free.isChecked()
+                               else None)
         request.in_averages = self.in_averages.isChecked()
         request.max_length_bp = self.max_length.value() or None
         request.required = self.required.values()
@@ -399,7 +401,7 @@ class SupercyclesPage(QtWidgets.QWidget):
 
     def _rescale(self) -> None:
         """Scale the fixed shares (all but Downtime) so that the total is 100 %."""
-        requests = [r for r in self.window.spec.supercycles if not r.share_free]
+        requests = [r for r in self.window.spec.supercycles if r.share_range is None]
         kept = sum(r.share for r in requests if r.name == 'Downtime')
         scaled = [r for r in requests if r.name != 'Downtime']
         total = sum(r.share for r in scaled)
@@ -412,114 +414,91 @@ class SupercyclesPage(QtWidgets.QWidget):
 
 
 # =============================================================================== targets
-TARGET_KINDS = ['Must be ≥', 'Must be ≤', 'Wish ≥', 'Wish ≤', 'Maximize']
-
-
-def target_kind(target) -> str:
-    if isinstance(target, Maximize):
-        return 'Maximize'
-    sign = '≥' if isinstance(target, AtLeast) else '≤'
-    return f'Must be {sign}' if target.hard else f'Wish {sign}'
-
-
 class TargetsPage(QtWidgets.QWidget):
-    """One target per row, edited in place."""
+    """One target per row (one row per deliverable), edited in place."""
 
-    COLUMNS = ['Kind', 'Facility', 'Quantity', 'Value', '× reference', 'Weight', 'Reference value', 'Means']
+    COLUMNS = ['Facility', 'Quantity', 'At least', 'Aim (at least)', 'At most', 'Maximize', 'Weight', '× reference',
+               'Reference']
 
     def __init__(self, window):
         super().__init__()
         self.window = window
         self._filling = False
         self.table = _table(self.COLUMNS)
-        self.table.horizontalHeader().setSectionResizeMode(len(self.COLUMNS) - 1, QtWidgets.QHeaderView.ResizeMode.Stretch)
         sets = QtWidgets.QToolButton()
         sets.setText('Add a set of targets ▾')
         sets.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QtWidgets.QMenu(sets)
-        menu.addAction('Never fewer LHC / AWAKE / HiRadMat / MD cycles than the reference (must)',
-                       lambda: self._add_set('protect'))
-        menu.addAction('Every user at least as the reference (must)', lambda: self._add_set('every_user'))
-        menu.addAction('PS users at least as the reference (wishes, weight 10)', lambda: self._add_set('ps_users'))
-        menu.addAction('As many NA spills and as much ISOLDE as possible', lambda: self._add_set('objective'))
+        for name in TARGET_SETS:
+            menu.addAction(name, lambda name=name: self._add_set(name))
         sets.setMenu(menu)
         buttons = _buttons(('Add target', self._add), ('Remove', self._remove))
         buttons.insertWidget(2, sets)
 
         page = QtWidgets.QVBoxLayout(self)
-        page.addWidget(note('Must: no scenario is generated if it cannot be met (the generator then says which '
-                            'ones are out of reach). Wish: met if possible; each 1 % short costs weight / 100. '
-                            'Maximize: then as much as possible (1 % more counts the same for each, times its '
-                            'weight). So a wish of weight 10 is given up by 1 % only for 10 % more of a '
-                            'maximized quantity of weight 1. "× reference": a factor of the reference scenario.'))
+        page.addWidget(note('One line per deliverable. At least / at most: never crossed (no scenario is generated '
+                            'if they cannot hold; the generator then says which ones are out of reach). Aim: at '
+                            'least this if possible, each 1 % short costs weight / 100. Maximize: each 1 % more (of '
+                            'the reference value) is worth weight / 100. So an aim of weight 10 is given up by 1 % '
+                            'only for 10 % more of a maximized quantity of weight 1. Empty: not asked. '
+                            '"× reference": the values are factors of the reference scenario.'))
         page.addWidget(self.table)
         page.addLayout(buttons)
+
+    WIDTHS = [150, 140, 80, 95, 80, 70, 70, 80]                # the last column stretches
 
     def show_spec(self) -> None:
         self._filling = True
         self.table.setRowCount(0)
         for target in self.window.spec.targets:
             self._append(target)
-        self.table.resizeColumnsToContents()
+        for column, width in enumerate(self.WIDTHS):
+            self.table.setColumnWidth(column, width)
         self.table.horizontalHeader().setSectionResizeMode(len(self.COLUMNS) - 1, QtWidgets.QHeaderView.ResizeMode.Stretch)
         self._filling = False
 
-    def _append(self, target) -> None:
+    def _append(self, target: Target) -> None:
         catalogue = self.window.catalogue
         row = self.table.rowCount()
         self.table.insertRow(row)
-        kind = combo(TARGET_KINDS, target_kind(target))
         facilities = list(catalogue.facilities)
         facility = combo([catalogue.facilities[f].name for f in facilities], target.facility, data=facilities)
         quantities = list(QUANTITY_NAMES)
         quantity = combo([QUANTITY_NAMES[q] for q in quantities], target.quantity, data=quantities)
-        value = QtWidgets.QLineEdit(number_text(getattr(target, 'value', None)))
-        relative = QtWidgets.QCheckBox()
-        relative.setChecked(getattr(target, 'of_reference', False))
+        values = [QtWidgets.QLineEdit(number_text(v)) for v in (target.minimum, target.aim, target.maximum)]
+        maximize = QtWidgets.QCheckBox()
+        maximize.setChecked(target.maximize)
         weight = spin(0, 1000, target.weight, decimals=2, step=1)
-        for column, widget in enumerate([kind, facility, quantity, value, relative, weight]):
+        relative = QtWidgets.QCheckBox()
+        relative.setChecked(target.relative)
+        for column, widget in enumerate([facility, quantity, *values, maximize, weight, relative]):
             self.table.setCellWidget(row, column, widget)
-        kind.currentIndexChanged.connect(lambda *_, r=row: self._row_changed(r))
-        facility.currentIndexChanged.connect(lambda *_, r=row: self._row_changed(r))
-        quantity.currentIndexChanged.connect(lambda *_, r=row: self._row_changed(r))
-        value.editingFinished.connect(lambda r=row: self._row_changed(r))
-        relative.toggled.connect(lambda *_, r=row: self._row_changed(r))
+        for widget in (facility, quantity):
+            widget.currentIndexChanged.connect(lambda *_, r=row: self._row_changed(r))
+        for widget in values:
+            widget.setPlaceholderText('–')
+            widget.editingFinished.connect(lambda r=row: self._row_changed(r))
+        for widget in (maximize, relative):
+            widget.toggled.connect(lambda *_, r=row: self._row_changed(r))
         weight.valueChanged.connect(lambda *_, r=row: self._row_changed(r))
         self._describe(row, target)
 
-    def _describe(self, row: int, target) -> None:
-        """Reference value and 'means' columns; value and × reference disabled for Maximize."""
-        maximize = isinstance(target, Maximize)
-        self.table.cellWidget(row, 3).setEnabled(not maximize)
-        self.table.cellWidget(row, 4).setEnabled(not maximize)
+    def _describe(self, row: int, target: Target) -> None:
+        """Weight enabled for an aim or maximize only; the reference value."""
+        self.table.cellWidget(row, 6).setEnabled(target.aim is not None or target.maximize)
         reference = self.window.reference_value(target.facility, target.quantity)
-        self.table.setItem(row, 6, QtWidgets.QTableWidgetItem(number(reference) if reference is not None else '–'))
-        if maximize:
-            means = 'objective: as much as possible'
-        else:
-            sign = '≥' if isinstance(target, AtLeast) else '≤'
-            goal = target.value * reference if target.of_reference and reference is not None else (
-                None if target.of_reference else target.value)
-            means = f'{sign} {number(goal)}' if goal is not None else f'{sign} {target.value:g} × reference'
-            means += '' if target.hard else f' (wish, weight {target.weight:g})'
-        item = QtWidgets.QTableWidgetItem(means)
-        self.table.setItem(row, 7, item)
-        for column in (6, 7):
-            self.table.item(row, column).setFlags(Qt.ItemFlag.ItemIsEnabled)
+        item = QtWidgets.QTableWidgetItem(number(reference) if reference is not None else '–')
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        self.table.setItem(row, 8, item)
 
-    def _row_target(self, row: int):
-        """The target of a table row (raises ValueError if the value is not a number)."""
+    def _row_target(self, row: int) -> Target:
+        """The target of a table row (raises ValueError if a value is not a number)."""
         widget = self.table.cellWidget
-        kind = widget(row, 0).currentText()
-        facility = widget(row, 1).currentData()
-        quantity = widget(row, 2).currentData()
-        weight = widget(row, 5).value()
-        if kind == 'Maximize':
-            return Maximize(facility, quantity, weight=weight)
-        value = parse_number(widget(row, 3).text() or '1')
-        relative = widget(row, 4).isChecked()
-        cls = AtLeast if '≥' in kind else AtMost
-        return cls(facility, quantity, value, hard=kind.startswith('Must'), weight=weight, of_reference=relative)
+        minimum, aim, maximum = (parse_number(widget(row, column).text()) if widget(row, column).text().strip()
+                                 else None for column in (2, 3, 4))
+        return Target(widget(row, 0).currentData(), widget(row, 1).currentData(), minimum=minimum, aim=aim,
+                      maximum=maximum, maximize=widget(row, 5).isChecked(), weight=widget(row, 6).value(),
+                      relative=widget(row, 7).isChecked())
 
     def _row_changed(self, row: int) -> None:
         if self._filling:
@@ -536,7 +515,7 @@ class TargetsPage(QtWidgets.QWidget):
         self.window.changed()
 
     def _add(self) -> None:
-        self.window.spec.targets.append(AtLeast('SHiP', 'protons_per_run', 4e19))
+        self.window.spec.targets.append(Target('SHiP', 'protons_per_run', minimum=4e19))
         self.show_spec()
         self.table.setCurrentCell(self.table.rowCount() - 1, 0)
         self.window.changed()
@@ -549,23 +528,13 @@ class TargetsPage(QtWidgets.QWidget):
             self.window.changed()
 
     def _add_set(self, name: str) -> None:
-        flux = 'average_flux_p_per_s'
-        sets = {
-            'protect': [AtLeast(f, 'cycles_per_run', 1.0, of_reference=True) for f in ['LHC', 'AWAKE', 'HiRadMat', 'MD']],
-            'every_user': ([AtLeast('SHiP', 'protons_per_run', 1.0, of_reference=True),
-                            AtLeast('ISOLDE', 'average_current_uA', 1.0, of_reference=True)]
-                           + [AtLeast(f, flux, 1.0, of_reference=True) for f in ['nTOF', 'EAST_T8', 'EAST_T9', 'EAST_TN']]
-                           + [AtLeast(f, 'cycles_per_run', 1.0, of_reference=True) for f in ['LHC', 'AWAKE', 'HiRadMat', 'MD']]),
-            'ps_users': [AtLeast(f, flux, 1.0, of_reference=True, hard=False, weight=10)
-                         for f in ['nTOF', 'EAST_T8', 'EAST_T9', 'EAST_TN']],
-            'objective': [Maximize('NorthArea', 'cycles_per_run'), Maximize('ISOLDE', 'average_current_uA')],
-        }
-        existing = {(t.facility, t.quantity, type(t)) for t in self.window.spec.targets}
-        added = [t for t in sets[name] if (t.facility, t.quantity, type(t)) not in existing]
-        self.window.spec.targets.extend(added)
+        """Add a ready-made set: a target on a deliverable already there replaces it."""
+        before = {(t.facility, t.quantity) for t in self.window.spec.targets}
+        added = TARGET_SETS[name]
+        self.window.spec.targets = with_targets(self.window.spec.targets, added)
+        replaced = sum((t.facility, t.quantity) in before for t in added)
         self.show_spec()
-        self.window.notify(f'{len(added)} target(s) added' + ('' if len(added) == len(sets[name]) else
-                                                              ' (the others were already there)'))
+        self.window.notify(f'{len(added) - replaced} target(s) added' + (f', {replaced} replaced' if replaced else ''))
         self.window.changed()
 
 
@@ -795,12 +764,13 @@ class FreedomPage(QtWidgets.QWidget):
 
         self.choices = CountsEditor(keys, self._changed, ranges=True)
         self.fill = QtWidgets.QListWidget()
-        for cycle in catalogue.cycles_of('PS'):
-            if cycle.beams and not cycle.downtime:
-                item = QtWidgets.QListWidgetItem(cycle.key)
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(Qt.CheckState.Unchecked)
-                self.fill.addItem(item)
+        options = [c.key for c in catalogue.cycles_of('PS') if c.beams and not c.downtime]
+        options += [key for key in ('PSB.ZERO',) if key in catalogue.cycles]      # an empty PSB BP
+        for key in options:
+            item = QtWidgets.QListWidgetItem(key)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self.fill.addItem(item)
         self.fill.itemChanged.connect(self._changed)
         self.fillers = {}
         fillers = QtWidgets.QFormLayout()
@@ -834,7 +804,8 @@ class FreedomPage(QtWidgets.QWidget):
                                'have its own list, Supercycles page). The SPS free BPs are filled with the SPS '
                                'filler.', self.choices), 0, 0, 2, 1)
         page.addWidget(section('PS users', 'They share the PS BPs left by the SPS injections; each takes a PSB BP '
-                               'from ISOLDE.', self.fill), 0, 1)
+                               'from ISOLDE. PSB.ZERO lets a PSB BP stay empty (e.g. with the ISOLDE current '
+                               'capped).', self.fill), 0, 1)
         page.addWidget(section('Fillers and lengths', '', lower), 1, 1)
         page.addWidget(section('Solver', 'Not saved in the problem file.', solver_box), 2, 0, 1, 2)
         page.setColumnStretch(0, 1)

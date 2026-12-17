@@ -16,18 +16,20 @@ to the Result page and to the checklist, and can be saved or opened in the scena
 """
 import copy
 import os
+import re
 import tempfile
 import traceback
 
 from matplotlib.backends.qt_compat import QtCore, QtGui, QtWidgets
 
 from supercycles.gui.widgets import QAction, MessageBar
-from supercycles.optimizer.gui.editors import note
+from supercycles.optimizer.gui.editors import note, status_colour, tint
 from supercycles.optimizer.gui.pages import FreedomPage, LimitsPage, RulesPage, SupercyclesPage, TargetsPage
 from supercycles.optimizer.gui.results import ResultsPage
 from supercycles.optimizer.gui.summary import FAIL, INFO, OK, WARN, checklist
 from supercycles.optimizer.optimize import Infeasible, Stopped, optimize
-from supercycles.optimizer.specification import Specification, load_scenario, package_scenarios, presets
+from supercycles.optimizer.specification import (PRESETTINGS_DIR, Specification, load_scenario, package_scenarios,
+                                                 presets, presetting_path)
 
 Qt = QtCore.Qt
 Signal = QtCore.Signal if hasattr(QtCore, 'Signal') else QtCore.pyqtSignal          # PySide / PyQt
@@ -35,9 +37,9 @@ REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.
 
 HISTORY_LENGTH = 200                    # undo steps kept
 STATUS_MARKS = {OK: '✓', FAIL: '✗', WARN: '!', INFO: ''}
-STATUS_COLOURS = {OK: '#27500a', FAIL: '#a32d2d', WARN: '#854f0b', INFO: '#5f5e5a'}
-GROUP_COLOURS = {'limits': '#e6f1fb', 'requests': '#e6f1fb', 'must': '#fcebeb', 'rules': '#f1efe8',
-                 'fairness': '#f1efe8', 'wishes': '#faeeda', 'objective': '#eaf3de', 'freedom': '#eeedfe'}
+# colour of the title row of each checklist group (tint() makes it pale or dark with the palette)
+GROUP_COLOURS = {'limits': '#378add', 'requests': '#378add', 'targets': '#e24b4a', 'rules': '#888780',
+                 'fairness': '#888780', 'freedom': '#7f77dd'}
 
 
 class _Run(QtCore.QThread):
@@ -104,11 +106,12 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         file = self.menuBar().addMenu('&File')
         self._action(file, 'New problem from a scenario…', self.new_from_scenario, 'Ctrl+N')
         self._action(file, 'Open problem…', self.open_problem_dialog, 'Ctrl+O')
-        examples = file.addMenu('Open an example problem')
-        for name, path in presets().items():
-            self._action(examples, name, lambda p=path: self.open_problem(p))
+        self.presettings_menu = file.addMenu('Open a presetting')
+        self.presettings_menu.aboutToShow.connect(self._fill_presettings_menu)     # saved ones appear at once
+        self._fill_presettings_menu()
         self._action(file, 'Save problem', self.save_problem, 'Ctrl+S')
         self._action(file, 'Save problem as…', self.save_problem_as, 'Ctrl+Shift+S')
+        self._action(file, 'Save as presetting…', self.save_as_presetting)
         file.addSeparator()
         self._action(file, 'Save generated scenario…', self.save_scenario, 'Ctrl+E')
         self._action(file, 'Open generated scenario in the scenario viewer', self.open_in_viewer, 'Ctrl+K')
@@ -206,7 +209,7 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(QtWidgets.QLabel('<b>Checklist</b>'))
         layout.addWidget(note('Everything the generator takes into account, from the most binding to the most free. '
-                              'After Generate: what the scenario achieves (✓ met, ✗ not met, ! wish short). '
+                              'After Generate: what the scenario achieves (✓ met, ✗ not met, ! short of an aim). '
                               'Last columns: the same for the scenario it is compared with.'))
         layout.addWidget(self.tree)
         splitter = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
@@ -410,18 +413,18 @@ class GeneratorWindow(QtWidgets.QMainWindow):
             top.setFont(0, font)
             top.setToolTip(0, group.explanation)
             for column in range(6):
-                top.setBackground(column, QtGui.QColor(GROUP_COLOURS.get(group.key, '#ffffff')))
+                top.setBackground(column, tint(GROUP_COLOURS.get(group.key, '#888780')))
             failed = [i for i in group.items if i.status == FAIL]
             short = [i for i in group.items if i.status == WARN]
             if result is not None and group.items and group.key not in ('freedom',):
                 status = FAIL if failed else (WARN if short else OK)
                 top.setText(3, STATUS_MARKS[status])
-                top.setForeground(3, QtGui.QColor(STATUS_COLOURS[status]))
+                top.setForeground(3, status_colour(status))
             if compared is not None and group.items and group.key not in ('freedom',):
                 marks = [i.compared_status for i in group.items]
                 status = FAIL if FAIL in marks else (WARN if WARN in marks else OK)
                 top.setText(5, STATUS_MARKS[status])
-                top.setForeground(5, QtGui.QColor(STATUS_COLOURS[status]))
+                top.setForeground(5, status_colour(status))
             for item in group.items:
                 child = QtWidgets.QTreeWidgetItem([item.text, item.asked, item.achieved, STATUS_MARKS[item.status],
                                                    item.compared, STATUS_MARKS[item.compared_status]])
@@ -429,9 +432,9 @@ class GeneratorWindow(QtWidgets.QMainWindow):
                 for column, value in ((1, item.asked), (2, item.achieved), (4, item.compared)):
                     child.setToolTip(column, value)
                 for value, mark, status in ((2, 3, item.status), (4, 5, item.compared_status)):
-                    child.setForeground(mark, QtGui.QColor(STATUS_COLOURS[status]))
+                    child.setForeground(mark, status_colour(status))
                     if status in (FAIL, WARN):
-                        child.setForeground(value, QtGui.QColor(STATUS_COLOURS[status]))
+                        child.setForeground(value, status_colour(status))
                 top.addChild(child)
             self.tree.addTopLevelItem(top)
             top.setExpanded(expanded.get(top.text(0), group.key != 'freedom'))
@@ -536,11 +539,42 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         self.show_spec()
         self._reset_history()
 
+    def _fill_presettings_menu(self) -> None:
+        self.presettings_menu.clear()
+        for name, path in presets().items():
+            self._action(self.presettings_menu, name, lambda p=path: self.open_problem(p))
+
+    def _is_presetting(self, path) -> bool:
+        return path is not None and os.path.dirname(os.path.abspath(path)) == PRESETTINGS_DIR
+
+    def _may_overwrite_presetting(self, path: str) -> bool:
+        name = os.path.splitext(os.path.basename(path))[0]
+        answer = QtWidgets.QMessageBox.question(self, 'Overwrite presetting',
+                                                f'Replace the presetting "{name}" with this problem?')
+        return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
     def save_problem(self) -> bool:
-        if self.path is None or os.path.dirname(os.path.abspath(self.path)) == os.path.dirname(
-                next(iter(presets().values()), '')):
-            return self.save_problem_as()          # the example problems of the package are not overwritten
+        if self.path is None:
+            return self.save_problem_as()
+        if self._is_presetting(self.path) and not self._may_overwrite_presetting(self.path):
+            return False
         return self._write_problem(self.path)
+
+    def save_as_presetting(self) -> bool:
+        """Save the problem in presettings/ under a name: it appears in File > Open a presetting."""
+        suggestion = re.sub(r'[^A-Za-z0-9_-]+', '_', self.spec.name).strip('_').lower()
+        name, ok = QtWidgets.QInputDialog.getText(self, 'Save as presetting',
+                                                  'Name (letters, digits, _ and -):', text=suggestion)
+        if not ok or not name.strip():
+            return False
+        try:
+            path = presetting_path(name.strip())
+        except ValueError as error:
+            self.notify(str(error), 'error')
+            return False
+        if os.path.exists(path) and not self._may_overwrite_presetting(path):
+            return False
+        return self._write_problem(path)
 
     def save_problem_as(self) -> bool:
         default = os.path.join(REPOSITORY, f'{self.spec.name}.yaml'.replace(' ', '_').replace(',', ''))
@@ -566,6 +600,8 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         default = os.path.join(REPOSITORY, 'scenarios', f'{self.result.schedule.name}.yaml'.replace(' ', '_').replace(',', ''))
         path, _ = QtWidgets.QFileDialog.getSaveFileName(self, 'Save generated scenario', default, 'Scenario files (*.yaml)')
         if path:
+            path = path if path.endswith(('.yaml', '.yml')) else path + '.yaml'
+            self.result.schedule.name = os.path.splitext(os.path.basename(path))[0]    # as the viewer's Save as
             self.result.schedule.save(path)
             self.notify(f'Scenario saved: {path} (opens in the scenario viewer: File > Open)', 'ok')
 

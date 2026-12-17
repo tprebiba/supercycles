@@ -4,7 +4,7 @@ Problem files: everything asked to the scenario generator, in plain values, save
 A Specification says *what is asked*; build() turns it into the Problem the optimizer solves. It is
 what the generator window edits, saves and opens, and what scripts can load:
 
-    spec = Specification.load('supercycles/optimizer/problems/run4_pushed.yaml')
+    spec = Specification.load(presets()['default'])
     result = optimize(spec.build())
 
 Three scenarios can be named: ``start`` (where the supercycles and their requests come from),
@@ -15,9 +15,9 @@ default: reference).
 Contents, from the most binding to the most free:
     machine limits      beam assumptions (beam_changes), SPS power limit, longest supercycle
     requests            one SupercycleRequest per supercycle: share of the run (fixed, or free within
-                        bounds), cycles it must contain, longest it may be, or kept as it is
-    targets             AtLeast / AtMost (hard: must; soft: wish with a weight), Maximize (objective);
-                        values absolute or 'x reference' (of_reference)
+                        share_range), cycles it must contain, longest it may be, or kept as it is
+    targets             one Target per deliverable: minimum / maximum (hard), aim (with a weight),
+                        maximize; values absolute or relative to the reference scenario
     rules               order rules (rules.py), fairness bands (regularity), minimum fill per supercycle
     freedom             cycles the optimizer may add (choices), PS fill cycles, fillers, extra BPs
 
@@ -26,6 +26,7 @@ Scenarios are named as in the scenario viewer: a module of the scenarios package
 """
 import dataclasses
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -33,33 +34,67 @@ import yaml
 
 from supercycles.catalogue import load_catalogue
 from supercycles.optimizer import rules as rule_types
-from supercycles.optimizer.problem import (DEFAULT_FILL, DEFAULT_FILLERS, AtLeast, AtMost, Maximize, Problem, Role,
+from supercycles.optimizer.problem import (DEFAULT_FILL, DEFAULT_FILLERS, Problem, Role, Target,
                                            catalogue_with_limits, required_cycles)
 from supercycles.optimizer.rules import derived_cycles
 from supercycles.schedule import Schedule
 from supercycles.supercycle import Supercycle
 
-PROBLEMS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'problems')
+# Presettings: problem files kept with the package, the shipped ones and those saved from the generator
+# (File > Save as presetting). The generator opens DEFAULT_PRESETTING at start.
+PRESETTINGS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'presettings')
+DEFAULT_PRESETTING = 'default'
 
-# names used in the files for the targets and the rules
-TARGET_KINDS = {'at_least': AtLeast, 'at_most': AtMost, 'maximize': Maximize}
+# names used in the files for the rules
 RULE_KINDS = {'preceded_by': rule_types.PrecededBy, 'followed_by': rule_types.FollowedBy,
               'just_after': rule_types.JustAfter, 'just_before': rule_types.JustBefore,
               'never_after': rule_types.NeverAfter, 'never_before': rule_types.NeverBefore,
               'max_in_a_row': rule_types.MaxInARow, 'min_distance': rule_types.MinDistance,
               'at_the_end': rule_types.AtTheEnd}
 
-# Ready-made sets of rules (Rules page: "Add a set of rules"; problem files of problems/)
+# Ready-made sets of rules (Rules page: "Add a set of rules"; the presettings)
 RULE_SETS = {
     'dG before the LHC-type PS cycles': [
         rule_types.PrecededBy(['PS.LHC_filling', 'PS.LHC_pilot', 'PS.HiRadMat', 'PS.Scrubbing',
                                'PS.SPSMD_dedicated'], by='PS.dG')],
-    'SPS hysteresis: zeros at the end, SHiP never right after a zero': [
+    'SPS hysteresis: zeros at the end, SHiP after an SFT cycle (never right after a zero)': [
         rule_types.AtTheEnd('SPS.Zero'),
         rule_types.NeverAfter('SPS.SHiP', 'SPS.Zero')],
     'Parallel MD right in front of an SFT cycle': [
         rule_types.JustBefore('SPS.MD_parallel', ['SPS.SFTLONG', 'SPS.SFTPRO'])],
+    'North Area: never two SFTLONG in a row (NA magnets)': [
+        rule_types.MaxInARow('SPS.SFTLONG', 1)],
 }
+
+# Ready-made sets of targets (Targets page: "Add a set of targets"; the presettings), x the reference
+_FLUX, _CYCLES = 'average_flux_p_per_s', 'cycles_per_run'
+TARGET_SETS = {
+    'Keep the other users as in the reference: LHC and AWAKE 1.0-1.01; HiRadMat and MD 0.8-1.0, aim 1.0; '
+    'nTOF and East at least 0.8, aim 1.0 with weight 10': (
+        [Target(f, _CYCLES, minimum=1.0, maximum=1.01, relative=True) for f in ('LHC', 'AWAKE')]
+        + [Target(f, _CYCLES, minimum=0.8, aim=1.0, maximum=1.0, relative=True) for f in ('HiRadMat', 'MD')]
+        + [Target(f, _FLUX, minimum=0.8, aim=1.0, weight=10, relative=True)
+           for f in ('nTOF', 'EAST_T8', 'EAST_T9', 'EAST_TN')]),
+    'As many NA spills and as much ISOLDE current (at least 0.8) as possible': [
+        Target('ISOLDE', 'average_current_uA', minimum=0.8, maximize=True, relative=True),
+        Target('NorthArea', _CYCLES, maximize=True)],
+    'Every user at least as in the reference': (
+        [Target(f, _CYCLES, minimum=1.0, relative=True) for f in ('LHC', 'AWAKE', 'HiRadMat', 'MD')]
+        + [Target(f, _FLUX, minimum=1.0, relative=True) for f in ('nTOF', 'EAST_T8', 'EAST_T9', 'EAST_TN')]
+        + [Target('ISOLDE', 'average_current_uA', minimum=1.0, relative=True)]),
+}
+
+
+def with_targets(targets: list, added: list) -> list:
+    """targets with ``added``: an added target replaces the one on the same deliverable (one line each)."""
+    result = list(targets)
+    for target in added:
+        same = [i for i, t in enumerate(result) if (t.facility, t.quantity) == (target.facility, target.quantity)]
+        if same:
+            result[same[0]] = target
+        else:
+            result.append(target)
+    return result
 
 
 @dataclass
@@ -68,8 +103,8 @@ class SupercycleRequest:
     What is asked for one supercycle of the scenario.
 
     keep           : True: taken as it is from the start scenario (e.g. Downtime, Dedicated MD)
-    share          : % of the run (with share_free False: fixed, a request that is not negotiated)
-    share_free     : True: the optimizer chooses the share between share_min and share_max
+    share          : % of the run: a request, not negotiated (with share_range: only shown)
+    share_range    : (min, max) %: the optimizer chooses the share in this range; None: share is fixed
     required       : {cycle key: count} it must contain (top-level cycles, injections follow)
     choices        : {cycle key: (min, max)} it may add; None: the choices of the specification
     max_length_bp  : longest period; None: the catalogue limit. A supercycle that must keep the
@@ -78,10 +113,8 @@ class SupercycleRequest:
     """
     name: str
     share: float = 0.0
+    share_range: Optional[tuple] = None
     keep: bool = False
-    share_free: bool = False
-    share_min: float = 0.0
-    share_max: float = 100.0
     required: dict = field(default_factory=dict)
     choices: Optional[dict] = None
     max_length_bp: Optional[int] = None
@@ -99,7 +132,7 @@ class Specification:
     power_limits_MW: dict = field(default_factory=dict)    # {'SPS': 41.1}; empty: the catalogue's
     max_supercycle_length_s: Optional[float] = None        # None: the catalogue's
     supercycles: list = field(default_factory=list)        # SupercycleRequest
-    targets: list = field(default_factory=list)            # AtLeast / AtMost / Maximize
+    targets: list = field(default_factory=list)            # Target
     rules: list = field(default_factory=list)              # rules.py
     regularity: dict = field(default_factory=dict)         # {facility: (low, high)}
     min_fill: dict = field(default_factory=dict)           # {PS fill cycle: minimum per repetition}
@@ -169,16 +202,17 @@ class Specification:
         catalogue = self.catalogue()
         roles = []
         for request in self.supercycles:
-            share = None if request.share_free else request.share
+            share = request.share if request.share_range is None else None
+            share_range = tuple(request.share_range or (0.0, 100.0))
             if request.keep:
                 if request.name not in start.supercycles:
                     raise KeyError(f'{request.name}: kept as it is, but {self.start} has no such supercycle')
                 rebuilt = Supercycle.from_dict(start.supercycles[request.name].to_dict(), catalogue)
-                roles.append(Role(request.name, share, share_range=(request.share_min, request.share_max),
-                                  fixed=rebuilt, in_averages=request.in_averages))
+                roles.append(Role(request.name, share, share_range=share_range, fixed=rebuilt,
+                                  in_averages=request.in_averages))
             else:
                 choices = self.choices if request.choices is None else request.choices
-                roles.append(Role(request.name, share, share_range=(request.share_min, request.share_max),
+                roles.append(Role(request.name, share, share_range=share_range,
                                   required=dict(request.required), choices={k: tuple(v) for k, v in choices.items()},
                                   length_range=(1, request.max_length_bp), in_averages=request.in_averages,
                                   min_fill=dict(self.min_fill)))
@@ -202,6 +236,8 @@ class Specification:
                     row[key] = value
             if row.get('choices'):
                 row['choices'] = {k: list(v) for k, v in row['choices'].items()}
+            if row.get('share_range'):
+                row['share_range'] = list(row['share_range'])
             requests.append(row)
         return {
             'name': self.name, 'description': self.description, 'start': self.start,
@@ -221,10 +257,12 @@ class Specification:
     @classmethod
     def from_dict(cls, data: dict, directory: str = '') -> 'Specification':
         data = dict(data)
-        requests = [SupercycleRequest(**row) for row in data.pop('supercycles', [])]
+        requests = [SupercycleRequest(**_request_fields(row)) for row in data.pop('supercycles', [])]
         for request in requests:
             if request.choices is not None:
                 request.choices = {k: tuple(v) for k, v in request.choices.items()}
+            if request.share_range is not None:
+                request.share_range = tuple(request.share_range)
         targets = [target_from_dict(t) for t in data.pop('targets', [])]
         rules = [rule_from_dict(r) for r in data.pop('rules', [])]
         spec = cls(**{key: value for key, value in data.items() if value is not None},
@@ -289,26 +327,53 @@ def load_scenario(name: str, scenario_modules: Optional[dict] = None, directory:
 
 
 def presets() -> dict:
-    """Problem files shipped with the package: {name: path}."""
-    if not os.path.isdir(PROBLEMS_DIR):
+    """The presettings (problem files of presettings/): {name: path}, the default first."""
+    if not os.path.isdir(PRESETTINGS_DIR):
         return {}
-    return {os.path.splitext(f)[0]: os.path.join(PROBLEMS_DIR, f)
-            for f in sorted(os.listdir(PROBLEMS_DIR)) if f.endswith(('.yaml', '.yml'))}
+    names = sorted(os.path.splitext(f)[0] for f in os.listdir(PRESETTINGS_DIR) if f.endswith('.yaml'))
+    names.sort(key=lambda name: name != DEFAULT_PRESETTING)        # stable: the default first
+    return {name: os.path.join(PRESETTINGS_DIR, name + '.yaml') for name in names}
 
 
-def target_to_dict(target) -> dict:
-    kind = next(name for name, cls in TARGET_KINDS.items() if isinstance(target, cls))
-    row = {'kind': kind}
-    for key, value in dataclasses.asdict(target).items():
-        default = type(target).__dataclass_fields__[key].default
-        if value != default or key in ('facility', 'quantity', 'value'):
-            row[key] = value
+def presetting_path(name: str) -> str:
+    """Path of the presetting ``name`` (a file name: letters, digits, '_' and '-')."""
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
+        raise ValueError(f'presetting name {name!r}: use letters, digits, _ and - only')
+    return os.path.join(PRESETTINGS_DIR, name + '.yaml')
+
+
+def _request_fields(row: dict) -> dict:
+    """Fields of a SupercycleRequest; files of older versions had share_free / share_min / share_max."""
+    row = dict(row)
+    free, low, high = row.pop('share_free', False), row.pop('share_min', 0.0), row.pop('share_max', 100.0)
+    if free:
+        row['share_range'] = (low, high)
     return row
 
 
-def target_from_dict(row: dict):
+def target_to_dict(target: Target) -> dict:
+    """Facility, quantity and what differs from the defaults."""
+    defaults = Target('', '')
+    return {key: value for key, value in dataclasses.asdict(target).items()
+            if key in ('facility', 'quantity') or value != getattr(defaults, key)}
+
+
+def target_from_dict(row: dict) -> Target:
+    """Also reads the files of older versions (one line per kind: at_least / at_most, hard or a soft
+    wish, maximize; 'value' and 'of_reference')."""
     row = dict(row)
-    return TARGET_KINDS[row.pop('kind')](**row)
+    kind = row.pop('kind', None)
+    if kind is not None:
+        value, hard = row.pop('value', None), row.pop('hard', True)
+        row['relative'] = row.pop('of_reference', False)
+        row.pop('reference', None)
+        if kind == 'maximize':
+            row['maximize'] = True
+        elif not hard:
+            row['aim'] = value
+        else:
+            row['minimum' if kind == 'at_least' else 'maximum'] = value
+    return Target(**row)
 
 
 def rule_to_dict(rule) -> dict:

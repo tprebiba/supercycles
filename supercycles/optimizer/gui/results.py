@@ -115,17 +115,16 @@ class ResultsPage(QtWidgets.QWidget):
         self.result, self.reference = result, reference
         self.setEnabled(True)
         table = result.targets_table()
-        hard = [str(t) for t in result.problem.targets if getattr(t, 'hard', False)]
-        missed = table[table['target'].isin(hard) & (table['met'] == False)]          # noqa: E712
-        wishes = table[~table['target'].isin(hard) & (table['met'] == False)]        # noqa: E712
+        missed = int((~table['met']).sum())                                   # minimum / maximum crossed
+        off_aim = int((table['achieved'] < table['aim'] * (1 - 5e-3)).sum())          # short of the aim
         text = (f'<b>{result.schedule.name}</b> generated in {result.seconds:.0f} s from '
                 f'{sum(result.plan.n_candidates.values())} possible compositions; at most {100 * result.gap:.2g} % '
                 f'from the best possible plan. ')
-        if len(missed):
-            text += f'{len(missed)} hard target(s) missed after the placement (see the checklist).'
+        if missed:
+            text += f'{missed} minimum / maximum crossed after the placement (see the checklist).'
             set_level(self.status, 'error')
-        elif len(wishes):
-            text += f'Every hard target met; {len(wishes)} wish(es) not fully met.'
+        elif off_aim:
+            text += f'Every minimum and maximum holds; {off_aim} aim(s) given up a little for the others.'
             set_level(self.status, 'warning')
         else:
             text += 'Every target met.'

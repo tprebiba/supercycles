@@ -23,10 +23,11 @@ Variables
     h[r,k]    >= 0     hours of role r played with candidate k   (h <= hours of the role x z)
     n[r,k,c]  integer  fill cycles of type c per repetition of candidate k  (roles with a fixed share)
     m[r,c]    >= 0     fill cycles of type c over the run                    (roles with a free share)
-    s[t]      >= 0     relative shortfall (or excess) of soft target t
+    d[t]      >= 0     relative shortfall below the aim of target t
 
-Objective: maximize  sum weight x quantity / reference  (Maximize targets)
-                   - sum weight x s                     (soft targets)
+Objective: maximize  sum weight x quantity / reference  (targets with maximize)
+                   - sum weight x d                     (targets with an aim)
+Minimum and maximum of the targets are constraints (with problem.soft_bounds: a slack that costs).
 """
 import math
 from collections import Counter
@@ -39,7 +40,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
 from supercycles.optimizer.footprint import CycleTable
-from supercycles.optimizer.problem import AtLeast, AtMost, Maximize, Problem, Role
+from supercycles.optimizer.problem import Problem, Role
 from supercycles.optimizer.rules import occurrences
 from supercycles.supercycle import ELEMENTARY_CHARGE, Supercycle
 
@@ -47,10 +48,13 @@ from supercycles.supercycle import ELEMENTARY_CHARGE, Supercycle
 # Relative gap at which a MILP solve stops: 1e-4 of the objective is ~20 NA spills per run. Smaller
 # values make each solve much longer (the last 0.01 % takes most of the branching) for nothing visible.
 MIP_GAP = 1e-4
+# The stepwise run level (solve_run_level) also solves the full problem when it ends further than
+# this from its bound (rare: tight targets with whole cycles)
+FULL_SOLVE_GAP = 1e-3
 
 
 class NoSolution(ValueError):
-    """The run-level MILP has no solution (hard targets, requests and limits cannot all hold)."""
+    """The run-level MILP has no solution (minimums / maximums, requests and limits cannot all hold)."""
 
 
 class NoComposition(NoSolution):
@@ -395,29 +399,33 @@ def solve_plan(problem: Problem, table: CycleTable, excluded=frozenset(), time_l
             model.add(flux_minus(low), lower=0)       # flux >= low x average
             model.add(flux_minus(high), upper=0)      # flux <= high x average
 
-    # --- targets
-    for target in problem.targets:
+    # --- targets: every row is divided by the value asked, so that 1 % counts the same for all
+    for t, target in enumerate(problem.targets):
         row = expression(target.facility, target.quantity)
-        if isinstance(target, Maximize):
-            reference = target.reference
-            if reference is None and reference_table is not None and target.facility in reference_table.index:
-                reference = reference_table.loc[target.facility, target.quantity]
+        if target.maximize:
+            reference = problem.reference_value(target.facility, target.quantity)
             if not reference:
-                raise ValueError(f'{target}: give a reference value (none in the reference schedule)')
+                raise ValueError(f'{target}: the reference scenario does not deliver it, nothing to scale with')
             for column, value in row.items():
                 model.cost[column] -= target.weight * value / reference
-            continue
-        goal = problem.goal(target)
-        scale = abs(goal) or 1.0
-        row = {column: value / scale for column, value in row.items()}
-        if not target.hard:
-            slack = model.var(f's[{target}]')
-            model.cost[slack] += target.weight
-            row[slack] = 1 if isinstance(target, AtLeast) else -1
-        if isinstance(target, AtLeast):
-            model.add(row, lower=goal / scale)
-        elif isinstance(target, AtMost):
-            model.add(row, upper=goal / scale)
+        minimum, aim, maximum = problem.asked(target)
+        for bound, sign in ((minimum, 1), (maximum, -1)):
+            if bound is None:
+                continue
+            scale = abs(bound) or 1.0
+            scaled = {column: value / scale for column, value in row.items()}
+            if problem.soft_bounds:                  # allowed to cross it, at a high cost
+                slack = model.var(f'slack[{t},{sign}]')
+                model.cost[slack] += problem.soft_bounds
+                scaled[slack] = sign
+            model.add(scaled, lower=bound / scale) if sign > 0 else model.add(scaled, upper=bound / scale)
+        if aim is not None:                          # value / aim + shortfall >= 1
+            scale = abs(aim) or 1.0
+            shortfall = model.var(f'shortfall[{t}]')
+            model.cost[shortfall] += target.weight
+            scaled = {column: value / scale for column, value in row.items()}
+            scaled[shortfall] = 1
+            model.add(scaled, lower=aim / scale)
 
     # --- solve
     result = model.solve(time_limit_s)
@@ -457,6 +465,7 @@ def solve_run_level(problem: Problem, table: CycleTable, excluded=frozenset(), t
       2. whole cycles for these compositions
       3. one role at a time: all its compositions again (whole cycles), the other roles kept;
          repeated while it improves (at most ``passes`` times)
+      4. if still further than FULL_SOLVE_GAP from the bound: the full problem, the better one kept
 
     Returns the best Plan, with ``bound`` (the objective of step 1) to judge how far it can be from
     the best possible plan. should_stop() is checked between the steps: True stops the improvement.
@@ -470,7 +479,7 @@ def solve_run_level(problem: Problem, table: CycleTable, excluded=frozenset(), t
     try:
         best = solve_plan(problem, table, excluded, time_limit_s, keep=keep)
     except NoSolution:
-        best = None                          # the chosen compositions miss a hard target with whole cycles
+        best = None                          # the chosen compositions miss a minimum / maximum with whole cycles
 
     for number in range(1, passes + 1):
         improved = False
@@ -489,9 +498,16 @@ def solve_run_level(problem: Problem, table: CycleTable, excluded=frozenset(), t
         if not improved:
             break
 
-    if best is None:                         # last resort: the whole problem with whole cycles
+    # safety net: far from the bound (or nothing found), the whole problem with whole cycles at once
+    if best is None or relaxed.objective - best.objective > FULL_SOLVE_GAP * abs(relaxed.objective):
         progress('run level: full problem with whole cycles')
-        best = solve_plan(problem, table, excluded, time_limit_s)
+        try:
+            full = solve_plan(problem, table, excluded, time_limit_s)
+            if best is None or full.objective > best.objective:
+                best = full
+        except NoSolution:
+            if best is None:
+                raise
     best.bound = relaxed.objective
     best.n_candidates = relaxed.n_candidates
     return best

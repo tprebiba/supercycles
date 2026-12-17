@@ -11,15 +11,14 @@ between the PS users (``fill``) and gives the rest to the fillers (PS ZERO, PSB 
 
 Targets are on the run deliverables, with the quantities of Schedule.facility_table():
     'cycles_per_run', 'cycles_per_day', 'protons_per_run', 'average_flux_p_per_s', 'average_current_uA'
+One Target per deliverable says everything asked of it (see Target):
 
->>> AtLeast('SHiP', 'protons_per_run', 4e19)                          # hard: must be met
->>> AtLeast('nTOF', 'average_flux_p_per_s', 2.06e12, hard=False, weight=10)   # soft: shortfall costs
->>> Maximize('NorthArea', 'cycles_per_run', weight=1)                  # objective (relative to the reference)
+>>> Target('SHiP', 'protons_per_run', minimum=4e19)                                     # must
+>>> Target('nTOF', 'average_flux_p_per_s', minimum=0.8, aim=1.0, weight=10, relative=True)  # kept if possible
+>>> Target('NorthArea', 'cycles_per_run', maximize=True)                                # objective
 
-Starting from an existing scenario:
->>> problem = Problem.from_schedule(Schedule.from_scenario(scenarios.run3),
-...                                 choices={'SPS.SFTLONG': (0, 3), 'SPS.SHiP': (0, 12)},
-...                                 drop=['SPS.SFTPRO', 'SPS.deGauss'], targets=[...], rules=[...])
+A Problem is usually built from a problem file (specification.py: Specification.build), e.g. one
+starting from an existing scenario (Specification.from_scenario).
 """
 import copy
 import dataclasses
@@ -28,7 +27,6 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from supercycles.catalogue import Catalogue
-from supercycles.optimizer.rules import derived_cycles
 from supercycles.schedule import Schedule
 from supercycles.supercycle import Supercycle
 
@@ -59,59 +57,47 @@ def catalogue_with_limits(catalogue: Catalogue, power_limits_MW: Optional[dict] 
 # ---------------------------------------------------------------------------
 # Targets
 # ---------------------------------------------------------------------------
-def _value_text(value: float, of_reference: bool) -> str:
-    return f'{value:g} x reference' if of_reference else f'{value:.4g}'
-
-
 @dataclass(frozen=True)
-class AtLeast:
+class Target:
     """
-    facility.quantity >= value. hard=False: allowed to miss, each 1 % short costs weight / 100.
-    of_reference=True: value is a factor of the reference scenario's value, e.g.
-    AtLeast('LHC', 'cycles_per_run', 1.0, of_reference=True): never fewer LHC cycles than the reference.
+    Everything asked of one deliverable (facility, quantity), in one line:
+
+        minimum, maximum : never below / above. Hard: no scenario is generated if they cannot hold
+                           (the generator then says which ones are out of reach)
+        aim              : at least this if possible: each 1 % short costs weight / 100 (more is free:
+                           a maximum caps it)
+        maximize         : as much as possible: each 1 % more (of the reference value) is worth weight / 100
+        relative         : minimum, aim and maximum are factors of the reference scenario's value
+
+    An aim of weight 10 is thus given up by 1 % only for 10 % more of a maximized quantity of weight 1.
+
+    >>> Target('LHC', 'cycles_per_run', minimum=1.0, maximum=1.01, relative=True)    # as in the reference
+    >>> Target('ISOLDE', 'average_current_uA', minimum=0.8, maximize=True, relative=True)
     """
     facility: str
     quantity: str
-    value: float
-    hard: bool = True
+    minimum: Optional[float] = None
+    aim: Optional[float] = None
+    maximum: Optional[float] = None
+    maximize: bool = False
     weight: float = 1.0
-    of_reference: bool = False
+    relative: bool = False
 
     def __str__(self):
-        return (f'{self.facility} {self.quantity} >= {_value_text(self.value, self.of_reference)}'
-                + ('' if self.hard else ' (soft)'))
+        unit = ' x reference' if self.relative else ''
+        parts = [f'{sign} {value:.4g}{unit}' for sign, value in (('>=', self.minimum), ('<=', self.maximum))
+                 if value is not None]
+        if self.aim is not None:
+            parts.append(f'aim >= {self.aim:.4g}{unit} (weight {self.weight:g})')
+        if self.maximize:
+            parts.append(f'maximize (weight {self.weight:g})')
+        return f'{self.facility} {self.quantity}: ' + ', '.join(parts or ['nothing asked'])
 
 
-@dataclass(frozen=True)
-class AtMost:
-    """facility.quantity <= value. hard=False: allowed to exceed, each 1 % over costs weight / 100.
-    of_reference=True: value is a factor of the reference scenario's value."""
-    facility: str
-    quantity: str
-    value: float
-    hard: bool = True
-    weight: float = 1.0
-    of_reference: bool = False
-
-    def __str__(self):
-        return (f'{self.facility} {self.quantity} <= {_value_text(self.value, self.of_reference)}'
-                + ('' if self.hard else ' (soft)'))
-
-
-@dataclass(frozen=True)
-class Maximize:
-    """
-    Maximize facility.quantity: adds weight x quantity / reference to the objective, so that 1 % more
-    of every Maximize target is worth the same when the weights are equal. reference: default = the
-    value in the reference schedule of the problem.
-    """
-    facility: str
-    quantity: str
-    weight: float = 1.0
-    reference: Optional[float] = None
-
-    def __str__(self):
-        return f'maximize {self.facility} {self.quantity} (weight {self.weight:g})'
+def within(value: float, minimum=None, maximum=None, tolerance: float = 1e-6) -> bool:
+    """minimum <= value <= maximum (None: no bound), with a relative tolerance (default: the solver's)."""
+    return ((minimum is None or value >= minimum * (1 - tolerance)) and
+            (maximum is None or value <= maximum * (1 + tolerance)))
 
 
 # ---------------------------------------------------------------------------
@@ -163,16 +149,18 @@ class Problem:
     name             : name of the resulting scenario
     run_length_hours : length of the run
     roles            : list of Role (their order is the display order)
-    targets          : list of AtLeast / AtMost / Maximize
+    targets          : list of Target
     rules            : order rules (rules.py), applied to every supercycle that is placed
     catalogue        : catalogue of the scenario (e.g. with SHiP at 5.2e13)
-    reference        : Schedule used to normalise the Maximize targets and to compare with
+    reference        : Schedule of the relative targets and of the maximized quantities' scale
     fill             : PS cycles that share the free PS BPs
     fillers          : {machine: 1-BP cycle filling what is left}
     regularity       : {facility: (low, high)}: in every optimized supercycle counted in the averages,
                        the flux of the facility stays within low..high x its run average (users want
                        beam in every supercycle, not all of it in one), e.g. {'nTOF': (0.8, 1.2)}
     max_extra_bps    : candidate lengths go from the shortest possible to this many BPs more
+    soft_bounds      : None: the minimum / maximum of the targets are hard. A weight: they may be
+                       crossed, each 1 % costing soft_bounds / 100 (to find which ones are out of reach)
     """
     name: str
     run_length_hours: float
@@ -185,6 +173,7 @@ class Problem:
     fillers: dict = field(default_factory=lambda: dict(DEFAULT_FILLERS))
     regularity: dict = field(default_factory=dict)
     max_extra_bps: int = 6
+    soft_bounds: Optional[float] = None
 
     def reference_value(self, facility: str, quantity: str) -> float:
         """Value of facility.quantity in the reference scenario (0 if it does not deliver to it)."""
@@ -193,11 +182,11 @@ class Problem:
         table = self.reference.facility_table().set_index('facility')
         return float(table.loc[facility, quantity]) if facility in table.index else 0.0
 
-    def goal(self, target) -> float:
-        """The value an AtLeast / AtMost target asks for (a factor of the reference if of_reference)."""
-        if target.of_reference:
-            return target.value * self.reference_value(target.facility, target.quantity)
-        return target.value
+    def asked(self, target: Target) -> tuple:
+        """(minimum, aim, maximum) of a target in the units of its quantity (None where not asked)."""
+        scale = self.reference_value(target.facility, target.quantity) if target.relative else 1.0
+        return tuple(None if value is None else value * scale
+                     for value in (target.minimum, target.aim, target.maximum))
 
     def role(self, name: str) -> Role:
         for role in self.roles:
@@ -222,8 +211,13 @@ class Problem:
                 problems.append(f'{target}: unknown quantity, use one of {QUANTITIES}')
             if target.facility not in self.catalogue.facilities:
                 problems.append(f'{target}: unknown facility')
-            if getattr(target, 'of_reference', False) and self.reference is None:
-                problems.append(f'{target}: relative to the reference, but there is no reference scenario')
+            if (target.relative or target.maximize) and self.reference is None:
+                problems.append(f'{target}: needs the values of a reference scenario, there is none')
+            levels = [v for v in (target.minimum, target.aim, target.maximum) if v is not None]
+            if levels != sorted(levels):
+                problems.append(f'{target}: need minimum <= aim <= maximum')
+            if target.aim is not None and target.maximize:
+                problems.append(f'{target}: an aim or maximize, not both')
         for facility, (low, high) in self.regularity.items():
             if facility not in self.catalogue.facilities:
                 problems.append(f'regularity: unknown facility {facility!r}')
@@ -239,49 +233,3 @@ class Problem:
                 problems.append(str(error))
         if problems:
             raise ValueError('problem is inconsistent:\n  ' + '\n  '.join(problems))
-
-    # ------------------------------------------------------------------ from a scenario
-    @classmethod
-    def from_schedule(cls, schedule: Schedule, choices: dict, targets: list, rules=(), drop=(),
-                      fixed=('Downtime', 'Dedicated MD'), keep_length=(), role_choices: Optional[dict] = None,
-                      min_fill: Optional[dict] = None, catalogue: Optional[Catalogue] = None,
-                      name: Optional[str] = None, **kwargs) -> 'Problem':
-        """
-        Roles from an existing scenario: same supercycles, same shares, same in/out of the averages.
-        The *required* cycles of each supercycle are its top-level cycles, except
-            - those the optimizer decides: ``choices``, the fill and filler cycles, the cycles
-              added by the rules (e.g. PS.dG);
-            - ``drop``: cycles of the old scenario not wanted any more (e.g. SPS.SFTPRO for SFTLONG).
-        fixed        : supercycles kept as they are
-        keep_length  : supercycles that may not become longer than in ``schedule``: their required
-                       cycles (LHC, AWAKE, MD, ...) keep at least the same rate per hour
-        role_choices : {role name: choices} replacing ``choices`` for some roles
-        min_fill     : {PS fill cycle: minimum per repetition}, for every optimized role
-        catalogue    : catalogue of the new scenario (default: that of the schedule); the fixed
-                       supercycles are rebuilt with it
-        kwargs       : other Problem fields (fill, fillers, regularity, max_extra_bps)
-        """
-        catalogue = catalogue if catalogue is not None else schedule.catalogue
-        fill = kwargs.get('fill', DEFAULT_FILL)
-        fillers = kwargs.get('fillers', DEFAULT_FILLERS)
-        decided = set(choices) | set(drop) | set(fill) | set(fillers.values()) | derived_cycles(rules)
-        for extra in (role_choices or {}).values():
-            decided |= set(extra)
-
-        roles = []
-        for sc_name, sc in schedule.supercycles.items():
-            share = schedule.time_shares[sc_name]
-            in_averages = sc_name not in schedule.not_in_averages
-            if sc_name in fixed:
-                rebuilt = Supercycle.from_dict(sc.to_dict(), catalogue)
-                roles.append(Role(sc_name, share, fixed=rebuilt, in_averages=in_averages))
-                continue
-            required = required_cycles(sc, decided)
-            length_range = (1, sc.period_bp if sc_name in keep_length else None)
-            roles.append(Role(sc_name, share, required=required,
-                              choices=dict((role_choices or {}).get(sc_name, choices)),
-                              length_range=length_range, in_averages=in_averages,
-                              min_fill=dict(min_fill or {})))
-        return cls(name=name or f'{schedule.name} optimized', run_length_hours=schedule.run_length_hours,
-                   roles=roles, targets=list(targets), catalogue=catalogue, rules=list(rules),
-                   reference=schedule, **kwargs)

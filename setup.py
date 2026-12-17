@@ -11,7 +11,7 @@ setup(
     url='',
     author='Tirsi Prebibaj',
     packages=find_packages(exclude=['tests', 'tests.*']),
-    package_data={'supercycles': ['data/catalogue/*.yaml', 'data/profiles/*.csv', 'optimizer/problems/*.yaml']},
+    package_data={'supercycles': ['data/catalogue/*.yaml', 'data/profiles/*.csv', 'optimizer/presettings/*.yaml']},
     install_requires=[
         'numpy>=1.23.4',
         'scipy>=1.9.3',

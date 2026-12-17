@@ -22,7 +22,30 @@
       line by line (`Rule.violations` checks order rules on existing supercycles)
 - [x] 15. 60 s longest supercycle in all example problems; rules add only the missing dG cycles
 
+## Done (2026-12-17): presettings, free shares, scenarios
+- [x] 16. Rule "never two SFTLONG in a row" (MaxInARow with a run-level count check), in the default
+- [x] 17. presettings/ (was problems/): File > Open a presetting / Save as presetting; default opened at start
+- [x] 18. Free shares: Run 3 calendar for what is set by time, free where cycles or splits decide (free_shares)
+- [x] 19. Fixes: calibration only for hard targets (both directions); whole fill at the planned shares;
+      polishing fallback; full-solve safety net; infeasibility names the targets at their limit
+- [x] 20. Presettings ship_5p4e13, no_awake, best_case; private HOW_IT_WORKS.md (in .git/info/exclude)
+
+## Done (2026-12-17, evening): bands for users with no request for more
+- [x] 21. LHC 1.0-1.01 x Run 3; HiRadMat and MD 0.8-1.0 x Run 3 + wish 1.0 (weight 1) in the Run 3 -> Run 4
+      presettings; default: LHC setup 4-8 % and Physics free; GUI target set "bands"; SHiP rule = convention
+
+## Done (2026-12-17, night): housekeeping
+- [x] 22. One `Target` per deliverable (minimum / aim / maximum / maximize, weight, relative) replaces
+      AtLeast / AtMost / Maximize; aims one-sided; `Problem.soft_bounds` for the explanation and polishing;
+      old files still load (kinds and share_free / share_min / share_max converted)
+- [x] 23. `SupercycleRequest.share_range` (None: fixed share) instead of share_free / share_min / share_max
+- [x] 24. GUI: one target row per deliverable (At least / Aim / At most / Maximize / Weight), one "Targets"
+      group in the checklist (change vs the reference), TARGET_SETS shared with the presettings
+- [x] 25. Five presettings with one principle: default (Run 4 calendar, other shares free, users kept),
+      ship_5p4e13, no_awake, best_case, run4_hand_made (free_shares, run4_pushed*, run4_ship_5p2e13 removed)
+
 ## Next (not started)
+- [ ] NA requirement: spill period / duty factor instead of "longest supercycle 60 s"
 - [ ] Confirm the 60 s principle (or replace it by the real NA requirement: spill period or duty factor)
 - [ ] Run 4 LHC request: LHC setup at most 35 BP as by hand (+15 % LHC cycles, costs 5 % NA spills)?
 - [ ] Strict "SHiP right after an SFT-like cycle" (JustAfter SHiP [SFTLONG, SFTPRO, SHiP]): forbids SHiP after

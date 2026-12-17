@@ -11,17 +11,18 @@ modified; the generator only imports its widgets (tables, message bar, formats) 
 - **Problem files.** What is asked is a plain, saveable *specification* (`optimizer/specification.py`,
   YAML), not code: start scenario, reference, run length, beam assumptions, machine limits, one request
   per supercycle, targets, rules, regularity, freedom. `Specification.build()` gives the `Problem` of the
-  solver. The example and the GUI use the same files; presets ship in `optimizer/problems/`.
+  solver. The example and the GUI use the same files; presets ship in `optimizer/presettings/`.
 - **Non-negotiable requests** are explicit: a supercycle's share is fixed (or a minimum), its required
-  cycles, its maximum length (keeps the rate of LHC / AWAKE / MD cycles), and hard targets relative to
-  the reference (`AtLeast('LHC', 'cycles_per_run', 1.0, of_reference=True)`: never fewer LHC cycles).
+  cycles, its maximum length (keeps the rate of LHC / AWAKE / MD cycles), and the minimum / maximum of
+  the targets relative to the reference (`Target('LHC', 'cycles_per_run', minimum=1.0, relative=True)`:
+  never fewer LHC cycles). One `Target` per deliverable (since the 2026-12-17 housekeeping).
 - **Machine limits** (SPS power, longest supercycle) can be changed per problem (a modified copy of
   the catalogue); the scenario files keep only the beam changes, as today.
 - **Run level solved in steps** (`solve_run_level`): relaxed fill, whole cycles, then one supercycle at
   a time. Same optimum as the full MILP in the tests, but fast with every solver version (the full
   model needed > 120 s with scipy 1.18 on 2 cores).
-- **Infeasible problems are explained**: the hard targets are made soft and the shortfall of each
-  is reported ("SHiP >= 6e19 cannot be met: best 5.1e19").
+- **Infeasible problems are explained**: the minimums and maximums are made soft and the shortfall of
+  each is reported ("SHiP ...: the minimum cannot hold ...; best found 5.1e19").
 - **Long runs off the UI thread** (QThread), with progress messages and a Stop button (checked
   between steps).
 

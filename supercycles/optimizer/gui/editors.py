@@ -10,6 +10,31 @@ from matplotlib.backends.qt_compat import QtCore, QtGui, QtWidgets
 
 Qt = QtCore.Qt
 
+# Text colours of the statuses of summary.py that read on a light and on a dark palette (macOS dark mode)
+STATUS_COLOURS = {'light': {'ok': '#27500a', 'fail': '#a32d2d', 'warn': '#854f0b', 'info': '#5f5e5a'},
+                  'dark': {'ok': '#97c459', 'fail': '#f09595', 'warn': '#fac775', 'info': '#b4b2a9'}}
+
+
+def dark_palette() -> bool:
+    """True when the application has a dark palette (e.g. macOS dark mode): light text on dark."""
+    return QtWidgets.QApplication.palette().color(QtGui.QPalette.ColorRole.Window).lightness() < 128
+
+
+def status_colour(status: str) -> QtGui.QColor:
+    """Text colour of a status ('ok', 'fail', 'warn', 'info') for the current palette."""
+    return QtGui.QColor(STATUS_COLOURS['dark' if dark_palette() else 'light'][status])
+
+
+def tint(colour: str) -> QtGui.QColor:
+    """
+    A background tinted with ``colour``: the palette's base colour with a little of it (pale on a
+    light palette, dark on a dark one), so that the palette's own text colour stays readable.
+    """
+    base = QtWidgets.QApplication.palette().color(QtGui.QPalette.ColorRole.Base)
+    hue = QtGui.QColor(colour)
+    amount = 0.3 if dark_palette() else 0.12
+    return QtGui.QColor(*(round(b + amount * (h - b)) for b, h in zip(base.getRgb()[:3], hue.getRgb()[:3])))
+
 
 def parse_number(text: str) -> float:
     """'4e19', '4.0e+19', '93 216', '1,47' -> float. Raises ValueError with a readable message."""
@@ -141,7 +166,7 @@ def note(text: str) -> QtWidgets.QLabel:
     """A short grey explanation under a title."""
     label = QtWidgets.QLabel(text)
     label.setWordWrap(True)
-    label.setStyleSheet('color: #5f5e5a;')
+    label.setStyleSheet(f'color: {status_colour("info").name()};')
     return label
 
 

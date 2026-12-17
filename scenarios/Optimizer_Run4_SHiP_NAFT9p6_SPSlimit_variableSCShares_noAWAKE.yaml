@@ -1,0 +1,749 @@
+# Supercycle scenario, written by supercycles 0.0.1.
+# Read it with Schedule.load(path), or open it in the GUI (File > Open).
+# placements: every cycle with its start BP; "parent" = id of the cycle it injects into.
+name: Optimizer_Run4_SHiP_NAFT9p6_SPSlimit_variableSCShares_noAWAKE
+description: |-
+  Optimized scenario (supercycles.optimizer).
+  Targets:
+    - SHiP protons_per_run: >= 4e+19
+    - LHC cycles_per_run: >= 1 x reference, <= 1.01 x reference
+    - HiRadMat cycles_per_run: >= 0.8 x reference, <= 1 x reference, aim >= 1 x reference (weight 1)
+    - MD cycles_per_run: >= 0.8 x reference, <= 1 x reference, aim >= 1 x reference (weight 1)
+    - nTOF average_flux_p_per_s: >= 0.8 x reference, aim >= 1 x reference (weight 10)
+    - EAST_T8 average_flux_p_per_s: >= 0.8 x reference, aim >= 1 x reference (weight 10)
+    - EAST_T9 average_flux_p_per_s: >= 0.8 x reference, aim >= 1 x reference (weight 10)
+    - EAST_TN average_flux_p_per_s: >= 0.8 x reference, aim >= 1 x reference (weight 10)
+    - ISOLDE average_current_uA: >= 0.8 x reference, maximize (weight 1)
+    - NorthArea cycles_per_run: maximize (weight 1)
+  Rules:
+    - every block of PS.LHC_filling, PS.LHC_pilot, PS.HiRadMat, PS.Scrubbing, PS.SPSMD_dedicated right after PS.dG
+    - SPS.Zero together at the end of the supercycle
+    - SPS.SHiP never right after SPS.Zero
+    - SPS.MD_parallel just before SPS.SFTLONG or SPS.SFTPRO
+    - at most 1 SPS.SFTLONG in a row
+  Regularity (flux in each supercycle / run average): nTOF 0.8-1.2, EAST_T8 0.8-1.2, EAST_T9 0.5-1.5, EAST_TN 0.5-1.5, ISOLDE 0.8-1.2
+reference: optimized from run3
+run_length_hours: 5148.0
+not_in_averages: [Dedicated MD, Downtime]
+catalogue_changes: {}
+time_shares:
+  Physics: 21.7272245687
+  Physics with parallel MD: 30.5792971705
+  LHC filling: 12.0
+  LHC setup: 4.31847826087
+  Dedicated MD: 4.32
+  Thursday MD (long parallel): 2.88
+  HiRadMat: 3.375
+  Scrubbing: 0.8
+  Downtime: 20.0
+supercycles:
+- name: Physics
+  period_bp: 46
+  placements:
+  - {id: 1, cycle: SPS.SFTLONG, start_bp: 1}
+  - {id: 2, cycle: PS.MTE, start_bp: 46, parent: 1}
+  - {id: 3, cycle: PSB.MTE, start_bp: 45, parent: 2}
+  - {id: 4, cycle: PS.MTE, start_bp: 1, parent: 1}
+  - {id: 5, cycle: PSB.MTE, start_bp: 46, parent: 4}
+  - {id: 6, cycle: SPS.SHiP, start_bp: 14}
+  - {id: 7, cycle: PS.MTE, start_bp: 13, parent: 6}
+  - {id: 8, cycle: PSB.MTE, start_bp: 12, parent: 7}
+  - {id: 9, cycle: PS.MTE, start_bp: 14, parent: 6}
+  - {id: 10, cycle: PSB.MTE, start_bp: 13, parent: 9}
+  - {id: 11, cycle: SPS.SHiP, start_bp: 20}
+  - {id: 12, cycle: PS.MTE, start_bp: 19, parent: 11}
+  - {id: 13, cycle: PSB.MTE, start_bp: 18, parent: 12}
+  - {id: 14, cycle: PS.MTE, start_bp: 20, parent: 11}
+  - {id: 15, cycle: PSB.MTE, start_bp: 19, parent: 14}
+  - {id: 16, cycle: SPS.SHiP, start_bp: 26}
+  - {id: 17, cycle: PS.MTE, start_bp: 25, parent: 16}
+  - {id: 18, cycle: PSB.MTE, start_bp: 24, parent: 17}
+  - {id: 19, cycle: PS.MTE, start_bp: 26, parent: 16}
+  - {id: 20, cycle: PSB.MTE, start_bp: 25, parent: 19}
+  - {id: 21, cycle: SPS.SHiP, start_bp: 32}
+  - {id: 22, cycle: PS.MTE, start_bp: 31, parent: 21}
+  - {id: 23, cycle: PSB.MTE, start_bp: 30, parent: 22}
+  - {id: 24, cycle: PS.MTE, start_bp: 32, parent: 21}
+  - {id: 25, cycle: PSB.MTE, start_bp: 31, parent: 24}
+  - {id: 26, cycle: SPS.SHiP, start_bp: 38}
+  - {id: 27, cycle: PS.MTE, start_bp: 37, parent: 26}
+  - {id: 28, cycle: PSB.MTE, start_bp: 36, parent: 27}
+  - {id: 29, cycle: PS.MTE, start_bp: 38, parent: 26}
+  - {id: 30, cycle: PSB.MTE, start_bp: 37, parent: 29}
+  - {id: 31, cycle: SPS.Zero, start_bp: 44}
+  - {id: 32, cycle: SPS.Zero, start_bp: 45}
+  - {id: 33, cycle: SPS.Zero, start_bp: 46}
+  - {id: 34, cycle: PS.TOF, start_bp: 2}
+  - {id: 35, cycle: PSB.TOF, start_bp: 1, parent: 34}
+  - {id: 36, cycle: PS.ZERO, start_bp: 3}
+  - {id: 37, cycle: PS.EAST_T9, start_bp: 4}
+  - {id: 38, cycle: PSB.EAST, start_bp: 3, parent: 37}
+  - {id: 39, cycle: PS.TOF, start_bp: 6}
+  - {id: 40, cycle: PSB.TOF, start_bp: 5, parent: 39}
+  - {id: 41, cycle: PS.ZERO, start_bp: 7}
+  - {id: 42, cycle: PS.TOF, start_bp: 8}
+  - {id: 43, cycle: PSB.TOF, start_bp: 7, parent: 42}
+  - {id: 44, cycle: PS.ZERO, start_bp: 9}
+  - {id: 45, cycle: PS.TOF, start_bp: 10}
+  - {id: 46, cycle: PSB.TOF, start_bp: 9, parent: 45}
+  - {id: 47, cycle: PS.ZERO, start_bp: 11}
+  - {id: 48, cycle: PS.TOF, start_bp: 12}
+  - {id: 49, cycle: PSB.TOF, start_bp: 11, parent: 48}
+  - {id: 50, cycle: PS.EAST_T8, start_bp: 15}
+  - {id: 51, cycle: PSB.EAST, start_bp: 14, parent: 50}
+  - {id: 52, cycle: PS.EAST_TN, start_bp: 17}
+  - {id: 53, cycle: PSB.EAST, start_bp: 16, parent: 52}
+  - {id: 54, cycle: PS.EAST_T8, start_bp: 21}
+  - {id: 55, cycle: PSB.EAST, start_bp: 20, parent: 54}
+  - {id: 56, cycle: PS.EAST_TN, start_bp: 23}
+  - {id: 57, cycle: PSB.EAST, start_bp: 22, parent: 56}
+  - {id: 58, cycle: PS.EAST_T8, start_bp: 27}
+  - {id: 59, cycle: PSB.EAST, start_bp: 26, parent: 58}
+  - {id: 60, cycle: PS.EAST_TN, start_bp: 29}
+  - {id: 61, cycle: PSB.EAST, start_bp: 28, parent: 60}
+  - {id: 62, cycle: PS.EAST_TN, start_bp: 33}
+  - {id: 63, cycle: PSB.EAST, start_bp: 32, parent: 62}
+  - {id: 64, cycle: PS.EAST_T8, start_bp: 35}
+  - {id: 65, cycle: PSB.EAST, start_bp: 34, parent: 64}
+  - {id: 66, cycle: PS.EAST_T8, start_bp: 39}
+  - {id: 67, cycle: PSB.EAST, start_bp: 38, parent: 66}
+  - {id: 68, cycle: PS.EAST_T9, start_bp: 41}
+  - {id: 69, cycle: PSB.EAST, start_bp: 40, parent: 68}
+  - {id: 70, cycle: PS.TOF, start_bp: 43}
+  - {id: 71, cycle: PSB.TOF, start_bp: 42, parent: 70}
+  - {id: 72, cycle: PS.EAST_T9, start_bp: 44}
+  - {id: 73, cycle: PSB.EAST, start_bp: 43, parent: 72}
+  - {id: 74, cycle: PSB.ISOLDE, start_bp: 2}
+  - {id: 75, cycle: PSB.ISOLDE, start_bp: 4}
+  - {id: 76, cycle: PSB.ISOLDE, start_bp: 6}
+  - {id: 77, cycle: PSB.ISOLDE, start_bp: 8}
+  - {id: 78, cycle: PSB.ISOLDE, start_bp: 10}
+  - {id: 79, cycle: PSB.ISOLDE, start_bp: 15}
+  - {id: 80, cycle: PSB.ISOLDE, start_bp: 17}
+  - {id: 81, cycle: PSB.ISOLDE, start_bp: 21}
+  - {id: 82, cycle: PSB.ISOLDE, start_bp: 23}
+  - {id: 83, cycle: PSB.ISOLDE, start_bp: 27}
+  - {id: 84, cycle: PSB.ISOLDE, start_bp: 29}
+  - {id: 85, cycle: PSB.ISOLDE, start_bp: 33}
+  - {id: 86, cycle: PSB.ISOLDE, start_bp: 35}
+  - {id: 87, cycle: PSB.ISOLDE, start_bp: 39}
+  - {id: 88, cycle: PSB.ISOLDE, start_bp: 41}
+  - {id: 89, cycle: PSB.ISOLDE, start_bp: 44}
+- name: Physics with parallel MD
+  period_bp: 43
+  placements:
+  - {id: 1, cycle: SPS.SFTLONG, start_bp: 1}
+  - {id: 2, cycle: PS.MTE, start_bp: 43, parent: 1}
+  - {id: 3, cycle: PSB.MTE, start_bp: 42, parent: 2}
+  - {id: 4, cycle: PS.MTE, start_bp: 1, parent: 1}
+  - {id: 5, cycle: PSB.MTE, start_bp: 43, parent: 4}
+  - {id: 6, cycle: SPS.SHiP, start_bp: 14}
+  - {id: 7, cycle: PS.MTE, start_bp: 13, parent: 6}
+  - {id: 8, cycle: PSB.MTE, start_bp: 12, parent: 7}
+  - {id: 9, cycle: PS.MTE, start_bp: 14, parent: 6}
+  - {id: 10, cycle: PSB.MTE, start_bp: 13, parent: 9}
+  - {id: 11, cycle: SPS.SHiP, start_bp: 20}
+  - {id: 12, cycle: PS.MTE, start_bp: 19, parent: 11}
+  - {id: 13, cycle: PSB.MTE, start_bp: 18, parent: 12}
+  - {id: 14, cycle: PS.MTE, start_bp: 20, parent: 11}
+  - {id: 15, cycle: PSB.MTE, start_bp: 19, parent: 14}
+  - {id: 16, cycle: SPS.SHiP, start_bp: 26}
+  - {id: 17, cycle: PS.MTE, start_bp: 25, parent: 16}
+  - {id: 18, cycle: PSB.MTE, start_bp: 24, parent: 17}
+  - {id: 19, cycle: PS.MTE, start_bp: 26, parent: 16}
+  - {id: 20, cycle: PSB.MTE, start_bp: 25, parent: 19}
+  - {id: 21, cycle: SPS.SHiP, start_bp: 32}
+  - {id: 22, cycle: PS.MTE, start_bp: 31, parent: 21}
+  - {id: 23, cycle: PSB.MTE, start_bp: 30, parent: 22}
+  - {id: 24, cycle: PS.MTE, start_bp: 32, parent: 21}
+  - {id: 25, cycle: PSB.MTE, start_bp: 31, parent: 24}
+  - {id: 26, cycle: SPS.MD_parallel, start_bp: 38}
+  - {id: 27, cycle: PS.SPSMD_parallel, start_bp: 37, parent: 26}
+  - {id: 28, cycle: PSB.Other, start_bp: 36, parent: 27}
+  - {id: 29, cycle: PS.TOF, start_bp: 2}
+  - {id: 30, cycle: PSB.TOF, start_bp: 1, parent: 29}
+  - {id: 31, cycle: PS.EAST_TN, start_bp: 3}
+  - {id: 32, cycle: PSB.EAST, start_bp: 2, parent: 31}
+  - {id: 33, cycle: PS.EAST_T9, start_bp: 5}
+  - {id: 34, cycle: PSB.EAST, start_bp: 4, parent: 33}
+  - {id: 35, cycle: PS.EAST_T8, start_bp: 7}
+  - {id: 36, cycle: PSB.EAST, start_bp: 6, parent: 35}
+  - {id: 37, cycle: PS.ZERO, start_bp: 9}
+  - {id: 38, cycle: PS.EAST_T8, start_bp: 10}
+  - {id: 39, cycle: PSB.EAST, start_bp: 9, parent: 38}
+  - {id: 40, cycle: PS.ZERO, start_bp: 12}
+  - {id: 41, cycle: PS.EAST_TN, start_bp: 15}
+  - {id: 42, cycle: PSB.EAST, start_bp: 14, parent: 41}
+  - {id: 43, cycle: PS.EAST_T8, start_bp: 17}
+  - {id: 44, cycle: PSB.EAST, start_bp: 16, parent: 43}
+  - {id: 45, cycle: PS.EAST_T8, start_bp: 21}
+  - {id: 46, cycle: PSB.EAST, start_bp: 20, parent: 45}
+  - {id: 47, cycle: PS.EAST_T9, start_bp: 23}
+  - {id: 48, cycle: PSB.EAST, start_bp: 22, parent: 47}
+  - {id: 49, cycle: PS.EAST_T9, start_bp: 27}
+  - {id: 50, cycle: PSB.EAST, start_bp: 26, parent: 49}
+  - {id: 51, cycle: PS.TOF, start_bp: 29}
+  - {id: 52, cycle: PSB.TOF, start_bp: 28, parent: 51}
+  - {id: 53, cycle: PS.ZERO, start_bp: 30}
+  - {id: 54, cycle: PS.MD, start_bp: 33}
+  - {id: 55, cycle: PSB.Other, start_bp: 32, parent: 54}
+  - {id: 56, cycle: PSB.Other, start_bp: 33, parent: 54}
+  - {id: 57, cycle: PS.TOF, start_bp: 36}
+  - {id: 58, cycle: PSB.TOF, start_bp: 35, parent: 57}
+  - {id: 59, cycle: PS.TOF, start_bp: 39}
+  - {id: 60, cycle: PSB.TOF, start_bp: 38, parent: 59}
+  - {id: 61, cycle: PS.EAST_T8, start_bp: 40}
+  - {id: 62, cycle: PSB.EAST, start_bp: 39, parent: 61}
+  - {id: 63, cycle: PS.TOF, start_bp: 42}
+  - {id: 64, cycle: PSB.TOF, start_bp: 41, parent: 63}
+  - {id: 65, cycle: PSB.ISOLDE, start_bp: 3}
+  - {id: 66, cycle: PSB.ISOLDE, start_bp: 5}
+  - {id: 67, cycle: PSB.ISOLDE, start_bp: 7}
+  - {id: 68, cycle: PSB.ISOLDE, start_bp: 8}
+  - {id: 69, cycle: PSB.ISOLDE, start_bp: 10}
+  - {id: 70, cycle: PSB.ISOLDE, start_bp: 11}
+  - {id: 71, cycle: PSB.ISOLDE, start_bp: 15}
+  - {id: 72, cycle: PSB.ISOLDE, start_bp: 17}
+  - {id: 73, cycle: PSB.ISOLDE, start_bp: 21}
+  - {id: 74, cycle: PSB.ISOLDE, start_bp: 23}
+  - {id: 75, cycle: PSB.ISOLDE, start_bp: 27}
+  - {id: 76, cycle: PSB.ISOLDE, start_bp: 29}
+  - {id: 77, cycle: PSB.ISOLDE, start_bp: 34}
+  - {id: 78, cycle: PSB.MD, start_bp: 37}
+  - {id: 79, cycle: PSB.ISOLDE, start_bp: 40}
+- name: LHC filling
+  period_bp: 32
+  placements:
+  - {id: 1, cycle: SPS.LHC_filling, start_bp: 1}
+  - {id: 2, cycle: PS.LHC_filling, start_bp: 31, parent: 1}
+  - {id: 3, cycle: PSB.LHC, start_bp: 30, parent: 2}
+  - {id: 4, cycle: PSB.LHC, start_bp: 31, parent: 2}
+  - {id: 5, cycle: PS.LHC_filling, start_bp: 2, parent: 1}
+  - {id: 6, cycle: PSB.LHC, start_bp: 1, parent: 5}
+  - {id: 7, cycle: PSB.LHC, start_bp: 2, parent: 5}
+  - {id: 8, cycle: PS.LHC_filling, start_bp: 5, parent: 1}
+  - {id: 9, cycle: PSB.LHC, start_bp: 4, parent: 8}
+  - {id: 10, cycle: PSB.LHC, start_bp: 5, parent: 8}
+  - {id: 11, cycle: PS.LHC_filling, start_bp: 8, parent: 1}
+  - {id: 12, cycle: PSB.LHC, start_bp: 7, parent: 11}
+  - {id: 13, cycle: PSB.LHC, start_bp: 8, parent: 11}
+  - {id: 14, cycle: SPS.SHiP, start_bp: 21}
+  - {id: 15, cycle: PS.MTE, start_bp: 20, parent: 14}
+  - {id: 16, cycle: PSB.MTE, start_bp: 19, parent: 15}
+  - {id: 17, cycle: PS.MTE, start_bp: 21, parent: 14}
+  - {id: 18, cycle: PSB.MTE, start_bp: 20, parent: 17}
+  - {id: 19, cycle: SPS.SHiP, start_bp: 27}
+  - {id: 20, cycle: PS.MTE, start_bp: 26, parent: 19}
+  - {id: 21, cycle: PSB.MTE, start_bp: 25, parent: 20}
+  - {id: 22, cycle: PS.MTE, start_bp: 27, parent: 19}
+  - {id: 23, cycle: PSB.MTE, start_bp: 26, parent: 22}
+  - {id: 24, cycle: PS.TOF, start_bp: 11}
+  - {id: 25, cycle: PSB.TOF, start_bp: 10, parent: 24}
+  - {id: 26, cycle: PS.EAST_T8, start_bp: 12}
+  - {id: 27, cycle: PSB.EAST, start_bp: 11, parent: 26}
+  - {id: 28, cycle: PS.TOF, start_bp: 14}
+  - {id: 29, cycle: PSB.TOF, start_bp: 13, parent: 28}
+  - {id: 30, cycle: PS.EAST_T9, start_bp: 15}
+  - {id: 31, cycle: PSB.EAST, start_bp: 14, parent: 30}
+  - {id: 32, cycle: PS.TOF, start_bp: 17}
+  - {id: 33, cycle: PSB.TOF, start_bp: 16, parent: 32}
+  - {id: 34, cycle: PS.ZERO, start_bp: 18}
+  - {id: 35, cycle: PS.TOF, start_bp: 19}
+  - {id: 36, cycle: PSB.TOF, start_bp: 18, parent: 35}
+  - {id: 37, cycle: PS.EAST_T8, start_bp: 22}
+  - {id: 38, cycle: PSB.EAST, start_bp: 21, parent: 37}
+  - {id: 39, cycle: PS.EAST_TN, start_bp: 24}
+  - {id: 40, cycle: PSB.EAST, start_bp: 23, parent: 39}
+  - {id: 41, cycle: PS.EAST_T8, start_bp: 28}
+  - {id: 42, cycle: PSB.EAST, start_bp: 27, parent: 41}
+  - {id: 43, cycle: PS.dG, start_bp: 30}
+  - {id: 44, cycle: PSB.ISOLDE, start_bp: 3}
+  - {id: 45, cycle: PSB.ISOLDE, start_bp: 6}
+  - {id: 46, cycle: PSB.ISOLDE, start_bp: 9}
+  - {id: 47, cycle: PSB.ISOLDE, start_bp: 12}
+  - {id: 48, cycle: PSB.ISOLDE, start_bp: 15}
+  - {id: 49, cycle: PSB.ISOLDE, start_bp: 17}
+  - {id: 50, cycle: PSB.ISOLDE, start_bp: 22}
+  - {id: 51, cycle: PSB.ISOLDE, start_bp: 24}
+  - {id: 52, cycle: PSB.ISOLDE, start_bp: 28}
+  - {id: 53, cycle: PSB.ISOLDE, start_bp: 29}
+  - {id: 54, cycle: PSB.ISOLDE, start_bp: 32}
+- name: LHC setup
+  period_bp: 29
+  placements:
+  - {id: 1, cycle: SPS.LHC_pilot_2inj, start_bp: 1}
+  - {id: 2, cycle: PS.LHC_pilot, start_bp: 29, parent: 1}
+  - {id: 3, cycle: PSB.LHC, start_bp: 28, parent: 2}
+  - {id: 4, cycle: PS.LHC_pilot, start_bp: 2, parent: 1}
+  - {id: 5, cycle: PSB.LHC, start_bp: 1, parent: 4}
+  - {id: 6, cycle: SPS.SHiP, start_bp: 12}
+  - {id: 7, cycle: PS.MTE, start_bp: 11, parent: 6}
+  - {id: 8, cycle: PSB.MTE, start_bp: 10, parent: 7}
+  - {id: 9, cycle: PS.MTE, start_bp: 12, parent: 6}
+  - {id: 10, cycle: PSB.MTE, start_bp: 11, parent: 9}
+  - {id: 11, cycle: SPS.SHiP, start_bp: 18}
+  - {id: 12, cycle: PS.MTE, start_bp: 17, parent: 11}
+  - {id: 13, cycle: PSB.MTE, start_bp: 16, parent: 12}
+  - {id: 14, cycle: PS.MTE, start_bp: 18, parent: 11}
+  - {id: 15, cycle: PSB.MTE, start_bp: 17, parent: 14}
+  - {id: 16, cycle: SPS.SHiP, start_bp: 24}
+  - {id: 17, cycle: PS.MTE, start_bp: 23, parent: 16}
+  - {id: 18, cycle: PSB.MTE, start_bp: 22, parent: 17}
+  - {id: 19, cycle: PS.MTE, start_bp: 24, parent: 16}
+  - {id: 20, cycle: PSB.MTE, start_bp: 23, parent: 19}
+  - {id: 21, cycle: PS.MD_short, start_bp: 4}
+  - {id: 22, cycle: PSB.Other, start_bp: 3, parent: 21}
+  - {id: 23, cycle: PS.TOF, start_bp: 6}
+  - {id: 24, cycle: PSB.TOF, start_bp: 5, parent: 23}
+  - {id: 25, cycle: PS.EAST_T8, start_bp: 7}
+  - {id: 26, cycle: PSB.EAST, start_bp: 6, parent: 25}
+  - {id: 27, cycle: PS.EAST_TN, start_bp: 9}
+  - {id: 28, cycle: PSB.EAST, start_bp: 8, parent: 27}
+  - {id: 29, cycle: PS.TOF, start_bp: 13}
+  - {id: 30, cycle: PSB.TOF, start_bp: 12, parent: 29}
+  - {id: 31, cycle: PS.EAST_TN, start_bp: 14}
+  - {id: 32, cycle: PSB.EAST, start_bp: 13, parent: 31}
+  - {id: 33, cycle: PS.TOF, start_bp: 16}
+  - {id: 34, cycle: PSB.TOF, start_bp: 15, parent: 33}
+  - {id: 35, cycle: PS.EAST_T9, start_bp: 19}
+  - {id: 36, cycle: PSB.EAST, start_bp: 18, parent: 35}
+  - {id: 37, cycle: PS.EAST_T8, start_bp: 21}
+  - {id: 38, cycle: PSB.EAST, start_bp: 20, parent: 37}
+  - {id: 39, cycle: PS.TOF, start_bp: 25}
+  - {id: 40, cycle: PSB.TOF, start_bp: 24, parent: 39}
+  - {id: 41, cycle: PS.EAST_T8, start_bp: 26}
+  - {id: 42, cycle: PSB.EAST, start_bp: 25, parent: 41}
+  - {id: 43, cycle: PS.dG, start_bp: 28}
+  - {id: 44, cycle: PSB.ISOLDE, start_bp: 2}
+  - {id: 45, cycle: PSB.ISOLDE, start_bp: 4}
+  - {id: 46, cycle: PSB.ISOLDE, start_bp: 7}
+  - {id: 47, cycle: PSB.ISOLDE, start_bp: 9}
+  - {id: 48, cycle: PSB.ISOLDE, start_bp: 14}
+  - {id: 49, cycle: PSB.ISOLDE, start_bp: 19}
+  - {id: 50, cycle: PSB.ISOLDE, start_bp: 21}
+  - {id: 51, cycle: PSB.ISOLDE, start_bp: 26}
+  - {id: 52, cycle: PSB.ISOLDE, start_bp: 27}
+  - {id: 53, cycle: PSB.MD, start_bp: 29}
+- name: Dedicated MD
+  period_bp: 40
+  placements:
+  - {id: 1, cycle: SPS.MD_dedicated, start_bp: 2}
+  - {id: 2, cycle: PS.SPSMD_dedicated, start_bp: 40, parent: 1}
+  - {id: 3, cycle: PSB.Other, start_bp: 39, parent: 2}
+  - {id: 4, cycle: PSB.Other, start_bp: 40, parent: 2}
+  - {id: 5, cycle: PS.SPSMD_dedicated, start_bp: 3, parent: 1}
+  - {id: 6, cycle: PSB.Other, start_bp: 2, parent: 5}
+  - {id: 7, cycle: PSB.Other, start_bp: 3, parent: 5}
+  - {id: 8, cycle: PS.SPSMD_dedicated, start_bp: 6, parent: 1}
+  - {id: 9, cycle: PSB.Other, start_bp: 5, parent: 8}
+  - {id: 10, cycle: PSB.Other, start_bp: 6, parent: 8}
+  - {id: 11, cycle: PS.SPSMD_dedicated, start_bp: 9, parent: 1}
+  - {id: 12, cycle: PSB.Other, start_bp: 8, parent: 11}
+  - {id: 13, cycle: PSB.Other, start_bp: 9, parent: 11}
+  - {id: 14, cycle: SPS.MD_dedicated, start_bp: 22}
+  - {id: 15, cycle: PS.SPSMD_dedicated, start_bp: 20, parent: 14}
+  - {id: 16, cycle: PSB.Other, start_bp: 19, parent: 15}
+  - {id: 17, cycle: PSB.Other, start_bp: 20, parent: 15}
+  - {id: 18, cycle: PS.SPSMD_dedicated, start_bp: 23, parent: 14}
+  - {id: 19, cycle: PSB.Other, start_bp: 22, parent: 18}
+  - {id: 20, cycle: PSB.Other, start_bp: 23, parent: 18}
+  - {id: 21, cycle: PS.SPSMD_dedicated, start_bp: 26, parent: 14}
+  - {id: 22, cycle: PSB.Other, start_bp: 25, parent: 21}
+  - {id: 23, cycle: PSB.Other, start_bp: 26, parent: 21}
+  - {id: 24, cycle: PS.SPSMD_dedicated, start_bp: 29, parent: 14}
+  - {id: 25, cycle: PSB.Other, start_bp: 28, parent: 24}
+  - {id: 26, cycle: PSB.Other, start_bp: 29, parent: 24}
+  - {id: 27, cycle: PS.MD_short, start_bp: 12}
+  - {id: 28, cycle: PSB.Other, start_bp: 11, parent: 27}
+  - {id: 29, cycle: PS.TOF, start_bp: 14}
+  - {id: 30, cycle: PSB.TOF, start_bp: 13, parent: 29}
+  - {id: 31, cycle: PS.EAST_T9, start_bp: 15}
+  - {id: 32, cycle: PSB.EAST, start_bp: 14, parent: 31}
+  - {id: 33, cycle: PS.EAST_T8, start_bp: 17}
+  - {id: 34, cycle: PSB.EAST, start_bp: 16, parent: 33}
+  - {id: 35, cycle: PS.dG, start_bp: 19}
+  - {id: 36, cycle: PS.MD_short, start_bp: 32}
+  - {id: 37, cycle: PSB.Other, start_bp: 31, parent: 36}
+  - {id: 38, cycle: PS.TOF, start_bp: 34}
+  - {id: 39, cycle: PSB.TOF, start_bp: 33, parent: 38}
+  - {id: 40, cycle: PS.EAST_TN, start_bp: 35}
+  - {id: 41, cycle: PSB.EAST, start_bp: 34, parent: 40}
+  - {id: 42, cycle: PS.TOF, start_bp: 37}
+  - {id: 43, cycle: PSB.TOF, start_bp: 36, parent: 42}
+  - {id: 44, cycle: PS.TOF, start_bp: 38}
+  - {id: 45, cycle: PSB.TOF, start_bp: 37, parent: 44}
+  - {id: 46, cycle: PS.dG, start_bp: 39}
+  - {id: 47, cycle: PSB.MD, start_bp: 4}
+  - {id: 48, cycle: PSB.MD, start_bp: 12}
+  - {id: 49, cycle: PSB.MD, start_bp: 32}
+  - {id: 50, cycle: PSB.ISOLDE, start_bp: 1}
+  - {id: 51, cycle: PSB.ISOLDE, start_bp: 7}
+  - {id: 52, cycle: PSB.ISOLDE, start_bp: 10}
+  - {id: 53, cycle: PSB.ISOLDE, start_bp: 15}
+  - {id: 54, cycle: PSB.ISOLDE, start_bp: 17}
+  - {id: 55, cycle: PSB.ISOLDE, start_bp: 18}
+  - {id: 56, cycle: PSB.ISOLDE, start_bp: 21}
+  - {id: 57, cycle: PSB.ISOLDE, start_bp: 24}
+  - {id: 58, cycle: PSB.ISOLDE, start_bp: 27}
+  - {id: 59, cycle: PSB.ISOLDE, start_bp: 30}
+  - {id: 60, cycle: PSB.ISOLDE, start_bp: 35}
+  - {id: 61, cycle: PSB.ISOLDE, start_bp: 38}
+- name: Thursday MD (long parallel)
+  period_bp: 50
+  placements:
+  - {id: 1, cycle: SPS.SFTLONG, start_bp: 1}
+  - {id: 2, cycle: PS.MTE, start_bp: 50, parent: 1}
+  - {id: 3, cycle: PSB.MTE, start_bp: 49, parent: 2}
+  - {id: 4, cycle: PS.MTE, start_bp: 1, parent: 1}
+  - {id: 5, cycle: PSB.MTE, start_bp: 50, parent: 4}
+  - {id: 6, cycle: SPS.MD_dedicated, start_bp: 14}
+  - {id: 7, cycle: PS.SPSMD_dedicated, start_bp: 12, parent: 6}
+  - {id: 8, cycle: PSB.Other, start_bp: 11, parent: 7}
+  - {id: 9, cycle: PSB.Other, start_bp: 12, parent: 7}
+  - {id: 10, cycle: PS.SPSMD_dedicated, start_bp: 15, parent: 6}
+  - {id: 11, cycle: PSB.Other, start_bp: 14, parent: 10}
+  - {id: 12, cycle: PSB.Other, start_bp: 15, parent: 10}
+  - {id: 13, cycle: PS.SPSMD_dedicated, start_bp: 18, parent: 6}
+  - {id: 14, cycle: PSB.Other, start_bp: 17, parent: 13}
+  - {id: 15, cycle: PSB.Other, start_bp: 18, parent: 13}
+  - {id: 16, cycle: PS.SPSMD_dedicated, start_bp: 21, parent: 6}
+  - {id: 17, cycle: PSB.Other, start_bp: 20, parent: 16}
+  - {id: 18, cycle: PSB.Other, start_bp: 21, parent: 16}
+  - {id: 19, cycle: SPS.SFTLONG, start_bp: 34}
+  - {id: 20, cycle: PS.MTE, start_bp: 33, parent: 19}
+  - {id: 21, cycle: PSB.MTE, start_bp: 32, parent: 20}
+  - {id: 22, cycle: PS.MTE, start_bp: 34, parent: 19}
+  - {id: 23, cycle: PSB.MTE, start_bp: 33, parent: 22}
+  - {id: 24, cycle: SPS.Zero, start_bp: 47}
+  - {id: 25, cycle: SPS.Zero, start_bp: 48}
+  - {id: 26, cycle: SPS.Zero, start_bp: 49}
+  - {id: 27, cycle: SPS.Zero, start_bp: 50}
+  - {id: 28, cycle: PS.EAST_TN, start_bp: 2}
+  - {id: 29, cycle: PSB.EAST, start_bp: 1, parent: 28}
+  - {id: 30, cycle: PS.EAST_T9, start_bp: 4}
+  - {id: 31, cycle: PSB.EAST, start_bp: 3, parent: 30}
+  - {id: 32, cycle: PS.TOF, start_bp: 6}
+  - {id: 33, cycle: PSB.TOF, start_bp: 5, parent: 32}
+  - {id: 34, cycle: PS.EAST_TN, start_bp: 7}
+  - {id: 35, cycle: PSB.EAST, start_bp: 6, parent: 34}
+  - {id: 36, cycle: PS.EAST_T9, start_bp: 9}
+  - {id: 37, cycle: PSB.EAST, start_bp: 8, parent: 36}
+  - {id: 38, cycle: PS.dG, start_bp: 11}
+  - {id: 39, cycle: PS.TOF, start_bp: 24}
+  - {id: 40, cycle: PSB.TOF, start_bp: 23, parent: 39}
+  - {id: 41, cycle: PS.EAST_T8, start_bp: 25}
+  - {id: 42, cycle: PSB.EAST, start_bp: 24, parent: 41}
+  - {id: 43, cycle: PS.EAST_TN, start_bp: 27}
+  - {id: 44, cycle: PSB.EAST, start_bp: 26, parent: 43}
+  - {id: 45, cycle: PS.EAST_T8, start_bp: 29}
+  - {id: 46, cycle: PSB.EAST, start_bp: 28, parent: 45}
+  - {id: 47, cycle: PS.EAST_TN, start_bp: 31}
+  - {id: 48, cycle: PSB.EAST, start_bp: 30, parent: 47}
+  - {id: 49, cycle: PS.EAST_T8, start_bp: 35}
+  - {id: 50, cycle: PSB.EAST, start_bp: 34, parent: 49}
+  - {id: 51, cycle: PS.TOF, start_bp: 37}
+  - {id: 52, cycle: PSB.TOF, start_bp: 36, parent: 51}
+  - {id: 53, cycle: PS.ZERO, start_bp: 38}
+  - {id: 54, cycle: PS.EAST_T8, start_bp: 39}
+  - {id: 55, cycle: PSB.EAST, start_bp: 38, parent: 54}
+  - {id: 56, cycle: PS.TOF, start_bp: 41}
+  - {id: 57, cycle: PSB.TOF, start_bp: 40, parent: 56}
+  - {id: 58, cycle: PS.EAST_T8, start_bp: 42}
+  - {id: 59, cycle: PSB.EAST, start_bp: 41, parent: 58}
+  - {id: 60, cycle: PS.EAST_T9, start_bp: 44}
+  - {id: 61, cycle: PSB.EAST, start_bp: 43, parent: 60}
+  - {id: 62, cycle: PS.TOF, start_bp: 46}
+  - {id: 63, cycle: PSB.TOF, start_bp: 45, parent: 62}
+  - {id: 64, cycle: PS.EAST_T8, start_bp: 47}
+  - {id: 65, cycle: PSB.EAST, start_bp: 46, parent: 64}
+  - {id: 66, cycle: PS.TOF, start_bp: 49}
+  - {id: 67, cycle: PSB.TOF, start_bp: 48, parent: 66}
+  - {id: 68, cycle: PSB.ISOLDE, start_bp: 2}
+  - {id: 69, cycle: PSB.ISOLDE, start_bp: 4}
+  - {id: 70, cycle: PSB.ISOLDE, start_bp: 7}
+  - {id: 71, cycle: PSB.ISOLDE, start_bp: 9}
+  - {id: 72, cycle: PSB.ISOLDE, start_bp: 10}
+  - {id: 73, cycle: PSB.ISOLDE, start_bp: 13}
+  - {id: 74, cycle: PSB.ISOLDE, start_bp: 16}
+  - {id: 75, cycle: PSB.ISOLDE, start_bp: 19}
+  - {id: 76, cycle: PSB.ISOLDE, start_bp: 22}
+  - {id: 77, cycle: PSB.ISOLDE, start_bp: 25}
+  - {id: 78, cycle: PSB.ISOLDE, start_bp: 27}
+  - {id: 79, cycle: PSB.ISOLDE, start_bp: 29}
+  - {id: 80, cycle: PSB.ISOLDE, start_bp: 31}
+  - {id: 81, cycle: PSB.ISOLDE, start_bp: 35}
+  - {id: 82, cycle: PSB.ISOLDE, start_bp: 37}
+  - {id: 83, cycle: PSB.ISOLDE, start_bp: 39}
+  - {id: 84, cycle: PSB.ISOLDE, start_bp: 42}
+  - {id: 85, cycle: PSB.ISOLDE, start_bp: 44}
+  - {id: 86, cycle: PSB.ISOLDE, start_bp: 47}
+- name: HiRadMat
+  period_bp: 45
+  placements:
+  - {id: 1, cycle: SPS.HIRADMT2, start_bp: 1}
+  - {id: 2, cycle: PS.HiRadMat, start_bp: 44, parent: 1}
+  - {id: 3, cycle: PSB.HiRadMat, start_bp: 43, parent: 2}
+  - {id: 4, cycle: PSB.HiRadMat, start_bp: 44, parent: 2}
+  - {id: 5, cycle: PS.HiRadMat, start_bp: 2, parent: 1}
+  - {id: 6, cycle: PSB.HiRadMat, start_bp: 1, parent: 5}
+  - {id: 7, cycle: PSB.HiRadMat, start_bp: 2, parent: 5}
+  - {id: 8, cycle: PS.HiRadMat, start_bp: 5, parent: 1}
+  - {id: 9, cycle: PSB.HiRadMat, start_bp: 4, parent: 8}
+  - {id: 10, cycle: PSB.HiRadMat, start_bp: 5, parent: 8}
+  - {id: 11, cycle: PS.HiRadMat, start_bp: 8, parent: 1}
+  - {id: 12, cycle: PSB.HiRadMat, start_bp: 7, parent: 11}
+  - {id: 13, cycle: PSB.HiRadMat, start_bp: 8, parent: 11}
+  - {id: 14, cycle: SPS.SHiP, start_bp: 21}
+  - {id: 15, cycle: PS.MTE, start_bp: 20, parent: 14}
+  - {id: 16, cycle: PSB.MTE, start_bp: 19, parent: 15}
+  - {id: 17, cycle: PS.MTE, start_bp: 21, parent: 14}
+  - {id: 18, cycle: PSB.MTE, start_bp: 20, parent: 17}
+  - {id: 19, cycle: SPS.SFTLONG, start_bp: 27}
+  - {id: 20, cycle: PS.MTE, start_bp: 26, parent: 19}
+  - {id: 21, cycle: PSB.MTE, start_bp: 25, parent: 20}
+  - {id: 22, cycle: PS.MTE, start_bp: 27, parent: 19}
+  - {id: 23, cycle: PSB.MTE, start_bp: 26, parent: 22}
+  - {id: 24, cycle: SPS.SHiP, start_bp: 40}
+  - {id: 25, cycle: PS.MTE, start_bp: 39, parent: 24}
+  - {id: 26, cycle: PSB.MTE, start_bp: 38, parent: 25}
+  - {id: 27, cycle: PS.MTE, start_bp: 40, parent: 24}
+  - {id: 28, cycle: PSB.MTE, start_bp: 39, parent: 27}
+  - {id: 29, cycle: PS.EAST_T8, start_bp: 11}
+  - {id: 30, cycle: PSB.EAST, start_bp: 10, parent: 29}
+  - {id: 31, cycle: PS.EAST_T9, start_bp: 13}
+  - {id: 32, cycle: PSB.EAST, start_bp: 12, parent: 31}
+  - {id: 33, cycle: PS.EAST_TN, start_bp: 15}
+  - {id: 34, cycle: PSB.EAST, start_bp: 14, parent: 33}
+  - {id: 35, cycle: PS.TOF, start_bp: 17}
+  - {id: 36, cycle: PSB.TOF, start_bp: 16, parent: 35}
+  - {id: 37, cycle: PS.EAST_TN, start_bp: 18}
+  - {id: 38, cycle: PSB.EAST, start_bp: 17, parent: 37}
+  - {id: 39, cycle: PS.EAST_T9, start_bp: 22}
+  - {id: 40, cycle: PSB.EAST, start_bp: 21, parent: 39}
+  - {id: 41, cycle: PS.EAST_T8, start_bp: 24}
+  - {id: 42, cycle: PSB.EAST, start_bp: 23, parent: 41}
+  - {id: 43, cycle: PS.EAST_TN, start_bp: 28}
+  - {id: 44, cycle: PSB.EAST, start_bp: 27, parent: 43}
+  - {id: 45, cycle: PS.EAST_T8, start_bp: 30}
+  - {id: 46, cycle: PSB.EAST, start_bp: 29, parent: 45}
+  - {id: 47, cycle: PS.TOF, start_bp: 32}
+  - {id: 48, cycle: PSB.TOF, start_bp: 31, parent: 47}
+  - {id: 49, cycle: PS.EAST_TN, start_bp: 33}
+  - {id: 50, cycle: PSB.EAST, start_bp: 32, parent: 49}
+  - {id: 51, cycle: PS.EAST_T9, start_bp: 35}
+  - {id: 52, cycle: PSB.EAST, start_bp: 34, parent: 51}
+  - {id: 53, cycle: PS.EAST_T8, start_bp: 37}
+  - {id: 54, cycle: PSB.EAST, start_bp: 36, parent: 53}
+  - {id: 55, cycle: PS.EAST_T9, start_bp: 41}
+  - {id: 56, cycle: PSB.EAST, start_bp: 40, parent: 55}
+  - {id: 57, cycle: PS.dG, start_bp: 43}
+  - {id: 58, cycle: PSB.ISOLDE, start_bp: 3}
+  - {id: 59, cycle: PSB.ISOLDE, start_bp: 6}
+  - {id: 60, cycle: PSB.ISOLDE, start_bp: 9}
+  - {id: 61, cycle: PSB.ISOLDE, start_bp: 11}
+  - {id: 62, cycle: PSB.ISOLDE, start_bp: 13}
+  - {id: 63, cycle: PSB.ISOLDE, start_bp: 15}
+  - {id: 64, cycle: PSB.ISOLDE, start_bp: 18}
+  - {id: 65, cycle: PSB.ISOLDE, start_bp: 22}
+  - {id: 66, cycle: PSB.ISOLDE, start_bp: 24}
+  - {id: 67, cycle: PSB.ISOLDE, start_bp: 28}
+  - {id: 68, cycle: PSB.ISOLDE, start_bp: 30}
+  - {id: 69, cycle: PSB.ISOLDE, start_bp: 33}
+  - {id: 70, cycle: PSB.ISOLDE, start_bp: 35}
+  - {id: 71, cycle: PSB.ISOLDE, start_bp: 37}
+  - {id: 72, cycle: PSB.ISOLDE, start_bp: 41}
+  - {id: 73, cycle: PSB.ISOLDE, start_bp: 42}
+  - {id: 74, cycle: PSB.ISOLDE, start_bp: 45}
+- name: Scrubbing
+  period_bp: 50
+  placements:
+  - {id: 1, cycle: SPS.SFTLONG, start_bp: 1}
+  - {id: 2, cycle: PS.MTE, start_bp: 50, parent: 1}
+  - {id: 3, cycle: PSB.MTE, start_bp: 49, parent: 2}
+  - {id: 4, cycle: PS.MTE, start_bp: 1, parent: 1}
+  - {id: 5, cycle: PSB.MTE, start_bp: 50, parent: 4}
+  - {id: 6, cycle: SPS.Scrubbing, start_bp: 14}
+  - {id: 7, cycle: PS.Scrubbing, start_bp: 12, parent: 6}
+  - {id: 8, cycle: PSB.Other, start_bp: 11, parent: 7}
+  - {id: 9, cycle: PSB.Other, start_bp: 12, parent: 7}
+  - {id: 10, cycle: PS.Scrubbing, start_bp: 15, parent: 6}
+  - {id: 11, cycle: PSB.Other, start_bp: 14, parent: 10}
+  - {id: 12, cycle: PSB.Other, start_bp: 15, parent: 10}
+  - {id: 13, cycle: PS.Scrubbing, start_bp: 18, parent: 6}
+  - {id: 14, cycle: PSB.Other, start_bp: 17, parent: 13}
+  - {id: 15, cycle: PSB.Other, start_bp: 18, parent: 13}
+  - {id: 16, cycle: PS.Scrubbing, start_bp: 21, parent: 6}
+  - {id: 17, cycle: PSB.Other, start_bp: 20, parent: 16}
+  - {id: 18, cycle: PSB.Other, start_bp: 21, parent: 16}
+  - {id: 19, cycle: SPS.SFTLONG, start_bp: 34}
+  - {id: 20, cycle: PS.MTE, start_bp: 33, parent: 19}
+  - {id: 21, cycle: PSB.MTE, start_bp: 32, parent: 20}
+  - {id: 22, cycle: PS.MTE, start_bp: 34, parent: 19}
+  - {id: 23, cycle: PSB.MTE, start_bp: 33, parent: 22}
+  - {id: 24, cycle: SPS.Zero, start_bp: 47}
+  - {id: 25, cycle: SPS.Zero, start_bp: 48}
+  - {id: 26, cycle: SPS.Zero, start_bp: 49}
+  - {id: 27, cycle: SPS.Zero, start_bp: 50}
+  - {id: 28, cycle: PS.EAST_TN, start_bp: 2}
+  - {id: 29, cycle: PSB.EAST, start_bp: 1, parent: 28}
+  - {id: 30, cycle: PS.TOF, start_bp: 4}
+  - {id: 31, cycle: PSB.TOF, start_bp: 3, parent: 30}
+  - {id: 32, cycle: PS.EAST_TN, start_bp: 5}
+  - {id: 33, cycle: PSB.EAST, start_bp: 4, parent: 32}
+  - {id: 34, cycle: PS.TOF, start_bp: 7}
+  - {id: 35, cycle: PSB.TOF, start_bp: 6, parent: 34}
+  - {id: 36, cycle: PS.EAST_T8, start_bp: 8}
+  - {id: 37, cycle: PSB.EAST, start_bp: 7, parent: 36}
+  - {id: 38, cycle: PS.TOF, start_bp: 10}
+  - {id: 39, cycle: PSB.TOF, start_bp: 9, parent: 38}
+  - {id: 40, cycle: PS.dG, start_bp: 11}
+  - {id: 41, cycle: PS.EAST_TN, start_bp: 24}
+  - {id: 42, cycle: PSB.EAST, start_bp: 23, parent: 41}
+  - {id: 43, cycle: PS.EAST_T8, start_bp: 26}
+  - {id: 44, cycle: PSB.EAST, start_bp: 25, parent: 43}
+  - {id: 45, cycle: PS.TOF, start_bp: 28}
+  - {id: 46, cycle: PSB.TOF, start_bp: 27, parent: 45}
+  - {id: 47, cycle: PS.EAST_T9, start_bp: 29}
+  - {id: 48, cycle: PSB.EAST, start_bp: 28, parent: 47}
+  - {id: 49, cycle: PS.EAST_T8, start_bp: 31}
+  - {id: 50, cycle: PSB.EAST, start_bp: 30, parent: 49}
+  - {id: 51, cycle: PS.EAST_T8, start_bp: 35}
+  - {id: 52, cycle: PSB.EAST, start_bp: 34, parent: 51}
+  - {id: 53, cycle: PS.EAST_T9, start_bp: 37}
+  - {id: 54, cycle: PSB.EAST, start_bp: 36, parent: 53}
+  - {id: 55, cycle: PS.EAST_T8, start_bp: 39}
+  - {id: 56, cycle: PSB.EAST, start_bp: 38, parent: 55}
+  - {id: 57, cycle: PS.EAST_TN, start_bp: 41}
+  - {id: 58, cycle: PSB.EAST, start_bp: 40, parent: 57}
+  - {id: 59, cycle: PS.TOF, start_bp: 43}
+  - {id: 60, cycle: PSB.TOF, start_bp: 42, parent: 59}
+  - {id: 61, cycle: PS.EAST_T8, start_bp: 44}
+  - {id: 62, cycle: PSB.EAST, start_bp: 43, parent: 61}
+  - {id: 63, cycle: PS.TOF, start_bp: 46}
+  - {id: 64, cycle: PSB.TOF, start_bp: 45, parent: 63}
+  - {id: 65, cycle: PS.ZERO, start_bp: 47}
+  - {id: 66, cycle: PS.TOF, start_bp: 48}
+  - {id: 67, cycle: PSB.TOF, start_bp: 47, parent: 66}
+  - {id: 68, cycle: PS.ZERO, start_bp: 49}
+  - {id: 69, cycle: PSB.ISOLDE, start_bp: 2}
+  - {id: 70, cycle: PSB.ISOLDE, start_bp: 5}
+  - {id: 71, cycle: PSB.ISOLDE, start_bp: 8}
+  - {id: 72, cycle: PSB.ISOLDE, start_bp: 10}
+  - {id: 73, cycle: PSB.ISOLDE, start_bp: 13}
+  - {id: 74, cycle: PSB.ISOLDE, start_bp: 16}
+  - {id: 75, cycle: PSB.ISOLDE, start_bp: 19}
+  - {id: 76, cycle: PSB.ISOLDE, start_bp: 22}
+  - {id: 77, cycle: PSB.ISOLDE, start_bp: 24}
+  - {id: 78, cycle: PSB.ISOLDE, start_bp: 26}
+  - {id: 79, cycle: PSB.ISOLDE, start_bp: 29}
+  - {id: 80, cycle: PSB.ISOLDE, start_bp: 31}
+  - {id: 81, cycle: PSB.ISOLDE, start_bp: 35}
+  - {id: 82, cycle: PSB.ISOLDE, start_bp: 37}
+  - {id: 83, cycle: PSB.ISOLDE, start_bp: 39}
+  - {id: 84, cycle: PSB.ISOLDE, start_bp: 41}
+  - {id: 85, cycle: PSB.ISOLDE, start_bp: 44}
+  - {id: 86, cycle: PSB.ISOLDE, start_bp: 46}
+  - {id: 87, cycle: PSB.ISOLDE, start_bp: 48}
+- name: Downtime
+  period_bp: 36
+  placements:
+  - {id: 1, cycle: SPS.Downtime, start_bp: 1}
+  - {id: 2, cycle: SPS.Downtime, start_bp: 2}
+  - {id: 3, cycle: SPS.Downtime, start_bp: 3}
+  - {id: 4, cycle: SPS.Downtime, start_bp: 4}
+  - {id: 5, cycle: SPS.Downtime, start_bp: 5}
+  - {id: 6, cycle: SPS.Downtime, start_bp: 6}
+  - {id: 7, cycle: SPS.Downtime, start_bp: 7}
+  - {id: 8, cycle: SPS.Downtime, start_bp: 8}
+  - {id: 9, cycle: SPS.Downtime, start_bp: 9}
+  - {id: 10, cycle: SPS.Downtime, start_bp: 10}
+  - {id: 11, cycle: SPS.Downtime, start_bp: 11}
+  - {id: 12, cycle: SPS.Downtime, start_bp: 12}
+  - {id: 13, cycle: SPS.Downtime, start_bp: 13}
+  - {id: 14, cycle: SPS.Downtime, start_bp: 14}
+  - {id: 15, cycle: SPS.Downtime, start_bp: 15}
+  - {id: 16, cycle: SPS.Downtime, start_bp: 16}
+  - {id: 17, cycle: SPS.Downtime, start_bp: 17}
+  - {id: 18, cycle: SPS.Downtime, start_bp: 18}
+  - {id: 19, cycle: SPS.Downtime, start_bp: 19}
+  - {id: 20, cycle: SPS.Downtime, start_bp: 20}
+  - {id: 21, cycle: SPS.Downtime, start_bp: 21}
+  - {id: 22, cycle: SPS.Downtime, start_bp: 22}
+  - {id: 23, cycle: SPS.Downtime, start_bp: 23}
+  - {id: 24, cycle: SPS.Downtime, start_bp: 24}
+  - {id: 25, cycle: SPS.Downtime, start_bp: 25}
+  - {id: 26, cycle: SPS.Downtime, start_bp: 26}
+  - {id: 27, cycle: SPS.Downtime, start_bp: 27}
+  - {id: 28, cycle: SPS.Downtime, start_bp: 28}
+  - {id: 29, cycle: SPS.Downtime, start_bp: 29}
+  - {id: 30, cycle: SPS.Downtime, start_bp: 30}
+  - {id: 31, cycle: SPS.Downtime, start_bp: 31}
+  - {id: 32, cycle: SPS.Downtime, start_bp: 32}
+  - {id: 33, cycle: SPS.Downtime, start_bp: 33}
+  - {id: 34, cycle: SPS.Downtime, start_bp: 34}
+  - {id: 35, cycle: SPS.Downtime, start_bp: 35}
+  - {id: 36, cycle: SPS.Downtime, start_bp: 36}
+  - {id: 37, cycle: PS.Downtime, start_bp: 36}
+  - {id: 38, cycle: PS.Downtime, start_bp: 1}
+  - {id: 39, cycle: PS.Downtime, start_bp: 2}
+  - {id: 40, cycle: PS.Downtime, start_bp: 3}
+  - {id: 41, cycle: PS.Downtime, start_bp: 4}
+  - {id: 42, cycle: PS.Downtime, start_bp: 5}
+  - {id: 43, cycle: PS.Downtime, start_bp: 6}
+  - {id: 44, cycle: PS.Downtime, start_bp: 7}
+  - {id: 45, cycle: PS.Downtime, start_bp: 8}
+  - {id: 46, cycle: PS.Downtime, start_bp: 9}
+  - {id: 47, cycle: PS.Downtime, start_bp: 10}
+  - {id: 48, cycle: PS.Downtime, start_bp: 11}
+  - {id: 49, cycle: PS.Downtime, start_bp: 12}
+  - {id: 50, cycle: PS.Downtime, start_bp: 13}
+  - {id: 51, cycle: PS.Downtime, start_bp: 14}
+  - {id: 52, cycle: PS.Downtime, start_bp: 15}
+  - {id: 53, cycle: PS.Downtime, start_bp: 16}
+  - {id: 54, cycle: PS.Downtime, start_bp: 17}
+  - {id: 55, cycle: PSB.Downtime, start_bp: 35}
+  - {id: 56, cycle: PSB.Downtime, start_bp: 36}
+  - {id: 57, cycle: PSB.Downtime, start_bp: 1}
+  - {id: 58, cycle: PSB.Downtime, start_bp: 2}
+  - {id: 59, cycle: PSB.Downtime, start_bp: 3}
+  - {id: 60, cycle: PSB.Downtime, start_bp: 4}
+  - {id: 61, cycle: PSB.Downtime, start_bp: 5}
+  - {id: 62, cycle: PSB.Downtime, start_bp: 6}
+  - {id: 63, cycle: PSB.Downtime, start_bp: 7}
+  - {id: 64, cycle: PS.EAST_T8, start_bp: 18}
+  - {id: 65, cycle: PSB.EAST, start_bp: 17, parent: 64}
+  - {id: 66, cycle: PS.TOF, start_bp: 20}
+  - {id: 67, cycle: PSB.TOF, start_bp: 19, parent: 66}
+  - {id: 68, cycle: PS.EAST_TN, start_bp: 21}
+  - {id: 69, cycle: PSB.EAST, start_bp: 20, parent: 68}
+  - {id: 70, cycle: PS.TOF, start_bp: 23}
+  - {id: 71, cycle: PSB.TOF, start_bp: 22, parent: 70}
+  - {id: 72, cycle: PS.EAST_T9, start_bp: 24}
+  - {id: 73, cycle: PSB.EAST, start_bp: 23, parent: 72}
+  - {id: 74, cycle: PS.TOF, start_bp: 26}
+  - {id: 75, cycle: PSB.TOF, start_bp: 25, parent: 74}
+  - {id: 76, cycle: PS.EAST_T8, start_bp: 27}
+  - {id: 77, cycle: PSB.EAST, start_bp: 26, parent: 76}
+  - {id: 78, cycle: PS.MD, start_bp: 29}
+  - {id: 79, cycle: PSB.Other, start_bp: 28, parent: 78}
+  - {id: 80, cycle: PSB.Other, start_bp: 29, parent: 78}
+  - {id: 81, cycle: PS.EAST_T8, start_bp: 32}
+  - {id: 82, cycle: PSB.EAST, start_bp: 31, parent: 81}
+  - {id: 83, cycle: PS.EAST_T9, start_bp: 34}
+  - {id: 84, cycle: PSB.EAST, start_bp: 33, parent: 83}
+  - {id: 85, cycle: PSB.MD, start_bp: 11}
+  - {id: 86, cycle: PSB.MD, start_bp: 15}
+  - {id: 87, cycle: PSB.MD, start_bp: 30}
+  - {id: 88, cycle: PSB.ISOLDE, start_bp: 8}
+  - {id: 89, cycle: PSB.ISOLDE, start_bp: 9}
+  - {id: 90, cycle: PSB.ISOLDE, start_bp: 10}
+  - {id: 91, cycle: PSB.ISOLDE, start_bp: 12}
+  - {id: 92, cycle: PSB.ISOLDE, start_bp: 13}
+  - {id: 93, cycle: PSB.ISOLDE, start_bp: 14}
+  - {id: 94, cycle: PSB.ISOLDE, start_bp: 16}
+  - {id: 95, cycle: PSB.ISOLDE, start_bp: 18}
+  - {id: 96, cycle: PSB.ISOLDE, start_bp: 21}
+  - {id: 97, cycle: PSB.ISOLDE, start_bp: 24}
+  - {id: 98, cycle: PSB.ISOLDE, start_bp: 27}
+  - {id: 99, cycle: PSB.ISOLDE, start_bp: 32}
+  - {id: 100, cycle: PSB.ISOLDE, start_bp: 34}

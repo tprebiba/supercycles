@@ -2,8 +2,8 @@
 Scenario generator: write down what a new scenario must respect, generate it, compare it, hand it
 over to the scenario viewer.
 
-    python -m supercycles.optimizer.gui                         # the first example problem
-    python -m supercycles.optimizer.gui run4_ship_5p2e13        # an example problem by name
+    python -m supercycles.optimizer.gui                         # the default presetting
+    python -m supercycles.optimizer.gui no_awake                # a presetting by name (presettings/)
     python -m supercycles.optimizer.gui my_problem.yaml         # a problem file
     python -m supercycles.optimizer.gui --start run3            # a new problem from a scenario
 
@@ -32,7 +32,7 @@ def main(argv=None) -> None:
         sys.path.insert(0, REPOSITORY)
     from matplotlib.backends.qt_compat import QtWidgets
     from supercycles.optimizer.gui.window import GeneratorWindow
-    from supercycles.optimizer.specification import Specification, presets
+    from supercycles.optimizer.specification import DEFAULT_PRESETTING, Specification, presets
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     examples = presets()
@@ -44,8 +44,8 @@ def main(argv=None) -> None:
         window.dirty = True
     else:
         names = [a for a in argv if not a.startswith('-')]
-        path = names[0] if names else next(iter(examples.values()))
-        path = examples.get(path, path)           # an example problem by name
+        path = names[0] if names else DEFAULT_PRESETTING
+        path = examples.get(path, path)           # a presetting by name
         window = GeneratorWindow(Specification.load(path), path=os.path.abspath(path))
     window.show()
     app.exec()

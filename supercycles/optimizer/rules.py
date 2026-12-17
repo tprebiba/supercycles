@@ -31,6 +31,7 @@ The SPS conventions for the magnetic history (hysteresis) of the slow-extraction
 >>> AtTheEnd('SPS.Zero')                                          # all the zeros at the end
 >>> NeverAfter('SPS.SHiP', 'SPS.Zero')                            # SHiP follows an SFT-like cycle
 >>> JustBefore('SPS.MD_parallel', ['SPS.SFTLONG', 'SPS.SFTPRO'])  # the MD in front of an SFT
+>>> MaxInARow('SPS.SFTLONG', 1)                                   # never two NA spills in a row
 
 Each rule writes itself in the CP-SAT model of placement.py through ``add_to(grid)``, where
 ``grid.starts(key, j)`` lists the boolean variables "a cycle `key` starts at BP index j" (0-based,
@@ -285,6 +286,12 @@ class MaxInARow(Rule):
                 continue
             window = [x for q in range(self.n + 1) for x in grid.starts(self.cycle, j + q * length)]
             grid.model.Add(sum(window) <= self.n)
+
+    def allows(self, occurrences, table, rules) -> bool:
+        """Every row of at most n needs another cycle of the machine after it."""
+        machine = table.machine(self.cycle)
+        others = sum(n for key, n in occurrences.items() if key != self.cycle and table.machine(key) == machine)
+        return occurrences[self.cycle] <= self.n * others
 
     def may_follow(self, cycle, previous) -> bool:
         return not (cycle == previous == self.cycle and self.n < 2)

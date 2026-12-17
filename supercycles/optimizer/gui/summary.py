@@ -8,24 +8,22 @@ does it respect the problem, and how far is it from the generated one?
 
     Machine limits          SPS power, longest supercycle, beam assumptions
     Requests                share, contents and longest length of every supercycle (not negotiated)
-    Must meet               hard targets
+    Targets                 one line per deliverable: at least / aim / at most / maximize
     Order rules             rules.py
     Fairness                regularity bands, minimum PS users per supercycle
-    Wishes                  soft targets
-    Objective               Maximize targets
     Freedom                 what the optimizer may change
 """
 import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from supercycles.optimizer.problem import AtLeast, AtMost, Maximize, Problem
+from supercycles.optimizer.problem import Problem, within
 
 QUANTITY_NAMES = {'cycles_per_run': 'cycles / run', 'cycles_per_day': 'cycles / day',
                   'protons_per_run': 'protons / run', 'average_flux_p_per_s': 'average flux [p/s]',
                   'average_current_uA': 'average current [µA]'}
 
-# status of an item: met / not met / partly (e.g. a wish a little short) / information only
+# status of an item: met / not met / partly (e.g. short of an aim) / information only
 OK, FAIL, WARN, INFO = 'ok', 'fail', 'warn', 'info'
 
 
@@ -76,26 +74,35 @@ def ranges_text(choices: dict) -> str:
 
 
 def target_text(target, problem: Optional[Problem], facility_names: dict) -> tuple:
-    """(words, asked) of a target, e.g. ('SHiP protons / run', '>= 4.000e19')."""
+    """(words, asked, detail) of a target, e.g. ('nTOF average flux [p/s]', '≥ 0.8 x ref, aim 1, w 10')."""
     words = f'{facility_names.get(target.facility, target.facility)} {QUANTITY_NAMES.get(target.quantity, target.quantity)}'
-    if isinstance(target, Maximize):
-        asked = f'weight {target.weight:g}'
-        scale = target.reference
-        if scale is None and problem is not None and problem.reference is not None:
-            scale = problem.reference_value(target.facility, target.quantity)
-        if scale:
-            asked += f' per 1 % = {number(scale / 100)}'           # 1 % of the reference value
-        return f'as much {words} as possible', asked
-    sign = '>=' if isinstance(target, AtLeast) else '<='
-    if target.of_reference:
-        asked = f'{sign} {target.value:g} x reference'
-        if problem is not None and problem.reference is not None:
-            asked += f' ({number(problem.goal(target))})'
-    else:
-        asked = f'{sign} {number(target.value)}'
-    if not target.hard:
-        asked += f', weight {target.weight:g}'
-    return words, asked
+    text = (lambda v: f'{v:g}') if target.relative else number
+    low, high = target.minimum, target.maximum
+    parts = []
+    if low is not None and high is not None:
+        parts.append(f'{text(low)}-{text(high)}')
+    elif low is not None or high is not None:
+        parts.append(f'≥ {text(low)}' if low is not None else f'≤ {text(high)}')
+    if target.aim is not None:
+        parts.append(f'aim {text(target.aim)}')
+    if parts and target.relative:
+        parts[0] += ' x ref'                         # the unit of every value of the line
+    if target.maximize:
+        parts.append('maximize')
+    if target.aim is not None or target.maximize:
+        parts.append(f'w {target.weight:g}')
+    asked = ', '.join(parts)
+    detail = ''
+    if problem is not None and problem.reference is not None:
+        reference = problem.reference_value(target.facility, target.quantity)
+        values = [f'{name} {number(v)}' for name, v in zip(('at least', 'aim', 'at most'), problem.asked(target))
+                  if v is not None]
+        detail = '; '.join(values + [f'reference {number(reference)}'])
+        if target.aim is not None or target.maximize:
+            detail += f'; weight {target.weight:g}'
+        if target.maximize and reference:
+            detail += f' per 1 % = {number(reference / 100)}'
+    return words, asked, detail
 
 
 def checklist(spec, problem: Optional[Problem] = None, result=None, compared=None) -> list:
@@ -181,7 +188,7 @@ def _checklist(spec, problem: Optional[Problem], schedule) -> list:
                     else f'{request.name}: no cycle required')
             if request.max_length_bp:
                 text += f', at most {request.max_length_bp} BP'
-        asked = (f'{request.share_min:g}-{request.share_max:g} % (free)' if request.share_free
+        asked = (f'{request.share_range[0]:g}-{request.share_range[1]:g} % (free)' if request.share_range
                  else f'{request.share:g} % of the run')
         item = Item(text, asked, detail='' if request.in_averages else 'Left out of the averaged fluxes and currents.')
         if schedule is not None and request.name in schedule.supercycles:
@@ -192,41 +199,36 @@ def _checklist(spec, problem: Optional[Problem], schedule) -> list:
                 counts.update(sc.cycle_counts(machine))
             missing = [k for k, n in request.required.items() if counts.get(k, 0) < n]
             too_long = bool(request.max_length_bp) and sc.period_bp > request.max_length_bp
-            share_ok = request.share_free or abs(schedule.time_shares[request.name] - request.share) < 1e-6
+            share = schedule.time_shares[request.name]
+            share_ok = (request.share_range[0] - 1e-6 <= share <= request.share_range[1] + 1e-6 if request.share_range
+                        else abs(share - request.share) < 1e-6)
             item.status = FAIL if (missing or too_long or not share_ok) else OK
         requests.items.append(item)
     groups.append(requests)
 
     # ------------------------------------------------------------------ targets
-    must = Group('must', 'Must meet (hard targets)', 'No scenario is generated if one of them cannot be met.')
-    wishes = Group('wishes', 'Wishes (soft targets)',
-                   'Met if possible. Each 1 % short costs weight / 100 in the objective: weight 10 is given up '
-                   'by 1 % only for 10 % more of an objective quantity of weight 1.')
-    objective = Group('objective', 'Objective', 'Then, as much as possible of these (1 % more of each counts '
-                      'the same, times its weight).')
+    targets = Group('targets', 'Targets', 'One line per deliverable. At least / at most: never crossed (no scenario '
+                    'is generated otherwise). Aim: at least this if possible, each 1 % short costs weight / 100. '
+                    'Maximize: each 1 % more is worth weight / 100. "x ref": a factor of the reference scenario. '
+                    'In brackets: the change against the reference.')
     for target in spec.targets:
-        words, asked = target_text(target, problem, facility_names)
-        item = Item(words, asked)
+        words, asked, detail = target_text(target, problem, facility_names)
+        item = Item(words, asked, detail=detail)
         value = value_of(target.facility, target.quantity)
-        if isinstance(target, Maximize):
-            if value is not None:
-                item.achieved = number(value)
-                if problem is not None and problem.reference is not None:
-                    before = problem.reference_value(target.facility, target.quantity)
-                    if before:
-                        item.achieved += f' ({100 * (value - before) / before:+.1f} % vs reference)'
-                item.status = OK
-            objective.items.append(item)
-            continue
         if value is not None and problem is not None:
-            goal = problem.goal(target)
-            met = value >= goal * (1 - 1e-6) if isinstance(target, AtLeast) else value <= goal * (1 + 1e-6)
+            minimum, aim, maximum = problem.asked(target)
             item.achieved = number(value)
-            if not met and goal:
-                item.achieved += f' ({100 * (value - goal) / goal:+.1f} %)'
-            item.status = OK if met else (FAIL if target.hard else WARN)
-        (must if target.hard else wishes).items.append(item)
-    groups.append(must)
+            reference = problem.reference_value(target.facility, target.quantity) if problem.reference else None
+            if reference:
+                item.achieved += f' ({100 * (value - reference) / reference:+.1f} %)'
+            if not within(value, minimum, maximum):
+                item.status = FAIL
+            elif aim is not None and value < aim * (1 - 5e-3):
+                item.status = WARN                     # the aim was given up a little for the others
+            else:
+                item.status = OK
+        targets.items.append(item)
+    groups.append(targets)
 
     # ------------------------------------------------------------------ order rules and fairness
     rules = Group('rules', 'Order rules', 'Respected in every generated supercycle (the placement enforces '
@@ -271,8 +273,6 @@ def _checklist(spec, problem: Optional[Problem], schedule) -> list:
                 item.status = OK if counts[fewest] >= minimum else FAIL
         fairness.items.append(item)
     groups.append(fairness)
-    groups.append(wishes)
-    groups.append(objective)
 
     # ------------------------------------------------------------------ freedom
     freedom = Group('freedom', 'Freedom', 'What the generator decides.')

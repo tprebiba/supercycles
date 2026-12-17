@@ -1,13 +1,11 @@
-# Problem file of the scenario generator (supercycles.optimizer): Run 4 pushed, generated
-name: Run 4 pushed, generated
-description: 'Run 4 with SHiP and SFTLONG, SPS power at its limit, with the requests of the hand-made sheet (time
-  shares, LHC / AWAKE / HiRadMat / MD cycles of each supercycle). SHiP gets 4e19, nTOF and the East Area keep their
-  Run 3 fluxes (wish), LHC / AWAKE / HiRadMat / MD never get fewer cycles than by hand; then as many NA spills and
-  as much ISOLDE as possible. SPS order: zeros at the end, SHiP never right after a zero (it follows an SFT-like
-  cycle), the parallel MD right in front of an SFT cycle. No supercycle longer than 60 s.'
+# Problem file of the scenario generator (supercycles.optimizer): Run 4 hand-made requests
+name: Run 4 hand-made requests
+description: 'The requests of the hand-made Run 4 sheet (its time shares, supercycle contents and lengths, so the
+  LHC, AWAKE, HiRadMat and MD cycles of the sheet), re-optimized: SHiP 4e19, nTOF and the East Area kept as in Run
+  3 if possible, then as many NA spills and as much ISOLDE current as possible. Same rules as the default.'
 start: run4_ship_ft9p6_pushed_sps_power
-reference: null
-compare_with: null
+reference: run3
+compare_with: run4_ship_ft9p6_pushed_sps_power
 run_length_hours: 5148.0
 beam_changes: {}
 power_limits_MW: {}
@@ -49,17 +47,13 @@ supercycles:
   max_length_bp: 45
 - {name: Downtime, share: 20.0, keep: true, in_averages: false}
 targets:
-- {kind: at_least, facility: SHiP, quantity: protons_per_run, value: 4.0e+19}
-- {kind: at_least, facility: LHC, quantity: cycles_per_run, value: 1.0, of_reference: true}
-- {kind: at_least, facility: AWAKE, quantity: cycles_per_run, value: 1.0, of_reference: true}
-- {kind: at_least, facility: HiRadMat, quantity: cycles_per_run, value: 1.0, of_reference: true}
-- {kind: at_least, facility: MD, quantity: cycles_per_run, value: 1.0, of_reference: true}
-- {kind: at_least, facility: nTOF, quantity: average_flux_p_per_s, value: 2.065e+12, hard: false, weight: 10}
-- {kind: at_least, facility: EAST_T8, quantity: average_flux_p_per_s, value: 5.793e+10, hard: false, weight: 10}
-- {kind: at_least, facility: EAST_T9, quantity: average_flux_p_per_s, value: 1.208e+10, hard: false, weight: 10}
-- {kind: at_least, facility: EAST_TN, quantity: average_flux_p_per_s, value: 1.208e+10, hard: false, weight: 10}
-- {kind: maximize, facility: NorthArea, quantity: cycles_per_run}
-- {kind: maximize, facility: ISOLDE, quantity: average_current_uA}
+- {facility: SHiP, quantity: protons_per_run, minimum: 4.0e+19}
+- {facility: nTOF, quantity: average_flux_p_per_s, minimum: 0.8, aim: 1.0, weight: 10, relative: true}
+- {facility: EAST_T8, quantity: average_flux_p_per_s, minimum: 0.8, aim: 1.0, weight: 10, relative: true}
+- {facility: EAST_T9, quantity: average_flux_p_per_s, minimum: 0.8, aim: 1.0, weight: 10, relative: true}
+- {facility: EAST_TN, quantity: average_flux_p_per_s, minimum: 0.8, aim: 1.0, weight: 10, relative: true}
+- {facility: ISOLDE, quantity: average_current_uA, minimum: 0.8, maximize: true, relative: true}
+- {facility: NorthArea, quantity: cycles_per_run, maximize: true}
 rules:
 - rule: preceded_by
   cycles: [PS.LHC_filling, PS.LHC_pilot, PS.HiRadMat, PS.Scrubbing, PS.SPSMD_dedicated]
@@ -70,6 +64,7 @@ rules:
 - rule: just_before
   cycle: SPS.MD_parallel
   before: [SPS.SFTLONG, SPS.SFTPRO]
+- {rule: max_in_a_row, cycle: SPS.SFTLONG, n: 1}
 regularity:
   nTOF: [0.8, 1.2]
   EAST_T8: [0.8, 1.2]
