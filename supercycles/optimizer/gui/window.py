@@ -14,6 +14,7 @@ The window holds a Specification (what is asked). The pages edit it; after every
 is redrawn. Generate builds the Problem and runs optimize() in a background thread; the result goes
 to the Result page and to the checklist, and can be saved or opened in the scenario viewer.
 """
+import copy
 import os
 import tempfile
 import traceback
@@ -32,6 +33,7 @@ Qt = QtCore.Qt
 Signal = QtCore.Signal if hasattr(QtCore, 'Signal') else QtCore.pyqtSignal          # PySide / PyQt
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+HISTORY_LENGTH = 200                    # undo steps kept
 STATUS_MARKS = {OK: '✓', FAIL: '✗', WARN: '!', INFO: ''}
 STATUS_COLOURS = {OK: '#27500a', FAIL: '#a32d2d', WARN: '#854f0b', INFO: '#5f5e5a'}
 GROUP_COLOURS = {'limits': '#e6f1fb', 'requests': '#e6f1fb', 'must': '#fcebeb', 'rules': '#f1efe8',
@@ -77,10 +79,15 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         self.run = None                        # _Run while generating
         self.viewers = []                      # scenario viewers opened from here (kept alive)
         self._scenarios = {}                   # loaded scenarios, by name (start / reference)
+        # undo / redo: the problem after every edit (Specification.to_dict()), and where we are in it
+        self._history, self._position = [], 0
+        self._saved_state = spec.to_dict() if path else None      # as in the problem file
+        self._generated_state = None           # the problem of the last Generate
         self.messages = MessageBar()
         self._build_menus()
         self._build_window()
         self.show_spec()
+        self._reset_history()
         screen = QtWidgets.QApplication.primaryScreen().availableGeometry()
         self.resize(min(1500, int(0.96 * screen.width())), min(920, int(0.92 * screen.height())))
 
@@ -107,6 +114,10 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         self._action(file, 'Open generated scenario in the scenario viewer', self.open_in_viewer, 'Ctrl+K')
         file.addSeparator()
         self._action(file, 'Close', self.close, 'Ctrl+W')
+        edit = self.menuBar().addMenu('&Edit')
+        self.undo_action = self._action(edit, 'Undo', self.undo, 'Ctrl+Z')
+        self.redo_action = self._action(edit, 'Redo', self.redo, 'Ctrl+Shift+Z')
+        self.redo_action.setShortcuts([QtGui.QKeySequence('Ctrl+Shift+Z'), QtGui.QKeySequence('Ctrl+Y')])
         run = self.menuBar().addMenu('&Generate')
         self._action(run, 'Generate', self.generate, 'F5')
         self._action(run, 'Stop', self.stop, 'Esc')
@@ -134,6 +145,10 @@ class GeneratorWindow(QtWidgets.QMainWindow):
                                            'QPushButton:disabled { background: #b4b2a9; }')
         self.generate_button.setToolTip('Generate a scenario that respects the checklist (F5)')
         self.generate_button.clicked.connect(self.generate)
+        self.undo_button = QtWidgets.QToolButton()
+        self.undo_button.setDefaultAction(self.undo_action)
+        self.redo_button = QtWidgets.QToolButton()
+        self.redo_button.setDefaultAction(self.redo_action)
         self.stop_button = QtWidgets.QPushButton('Stop')
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self.stop)
@@ -150,6 +165,8 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         header.addWidget(QtWidgets.QLabel('Compare with:'))
         header.addWidget(self.compare, stretch=1)
         header.addSpacing(12)
+        header.addWidget(self.undo_button)
+        header.addWidget(self.redo_button)
         header.addWidget(self.generate_button)
         header.addWidget(self.stop_button)
         self.description = QtWidgets.QLineEdit()
@@ -259,6 +276,7 @@ class GeneratorWindow(QtWidgets.QMainWindow):
 
     def changed(self) -> None:
         """Called by the pages after every edit."""
+        self._record()
         self.dirty = True
         if self.result is not None and not self.result_is_stale:
             self.result_is_stale = True
@@ -314,11 +332,61 @@ class GeneratorWindow(QtWidgets.QMainWindow):
                 page.show_spec()
             self.changed()
         else:                                  # only what the result is compared with
+            self._record()
             self.dirty = True
             if self.result is not None and not self.result_is_stale:
                 self.results.show_result(self.result, self.compared_schedule)
             self.refresh_checklist()
             self._update_title()
+
+    # ================================================================== undo / redo
+    def _reset_history(self) -> None:
+        """A new problem (opened, new): its history starts here."""
+        self._history, self._position = [copy.deepcopy(self.spec.to_dict())], 0
+        self._update_undo_actions()
+
+    def _record(self) -> None:
+        """After an edit: the new problem goes on the history; what could be redone is dropped."""
+        state = self.spec.to_dict()
+        if not self._history or state == self._history[self._position]:
+            return                             # nothing changed (e.g. a field left as it was)
+        del self._history[self._position + 1:]
+        self._history.append(copy.deepcopy(state))
+        if len(self._history) > HISTORY_LENGTH:
+            del self._history[0]
+        self._position = len(self._history) - 1
+        self._update_undo_actions()
+
+    def undo(self) -> None:
+        if self._position > 0:
+            self._position -= 1
+            self._restore()
+
+    def redo(self) -> None:
+        if self._position < len(self._history) - 1:
+            self._position += 1
+            self._restore()
+
+    def _restore(self) -> None:
+        """Show the problem at the current position of the history."""
+        state = self._history[self._position]
+        self.spec = Specification.from_dict(copy.deepcopy(state), directory=self.spec.directory)
+        self.dirty = state != self._saved_state
+        if self.result is not None:            # back to the problem that was generated: its result is valid
+            self.result_is_stale = state != self._generated_state
+            if self.result_is_stale:
+                self.results.clear('The problem changed after this scenario was generated: press Generate '
+                                   'again to update it.', 'warning')
+            else:
+                self.results.show_result(self.result, self.compared_schedule)
+        self.show_spec()
+        self._update_undo_actions()
+
+    def _update_undo_actions(self) -> None:
+        self.undo_action.setEnabled(self._position > 0)
+        self.redo_action.setEnabled(self._position < len(self._history) - 1)
+        self.undo_action.setToolTip(f'Undo the last change of the problem (Ctrl+Z), {self._position} step(s)')
+        self.redo_action.setToolTip(f'Redo (Ctrl+Shift+Z), {len(self._history) - 1 - self._position} step(s)')
 
     # ================================================================== checklist
     def refresh_checklist(self) -> None:
@@ -381,6 +449,7 @@ class GeneratorWindow(QtWidgets.QMainWindow):
         except Exception as error:
             self.notify(f'The problem is not complete: {error}', 'error')
             return
+        self._generated_state = copy.deepcopy(self.spec.to_dict())
         freedom = self.pages[4]
         self.run = _Run(problem, freedom.milp_time.value(), freedom.place_time.value())
         self.run.progress.connect(self._progress)
@@ -460,10 +529,12 @@ class GeneratorWindow(QtWidgets.QMainWindow):
 
     def _set_spec(self, spec: Specification, path, dirty: bool) -> None:
         self.spec, self.path, self.dirty = spec, path, dirty
+        self._saved_state = None if dirty else spec.to_dict()
         self.result, self.result_is_stale = None, False
         self.results.setEnabled(False)
         self.results.clear('Nothing generated yet for this problem: press Generate (F5).')
         self.show_spec()
+        self._reset_history()
 
     def save_problem(self) -> bool:
         if self.path is None or os.path.dirname(os.path.abspath(self.path)) == os.path.dirname(
@@ -483,6 +554,7 @@ class GeneratorWindow(QtWidgets.QMainWindow):
             self.notify(f'Cannot save {path}: {error}', 'error')
             return False
         self.path, self.dirty = path, False
+        self._saved_state = copy.deepcopy(self.spec.to_dict())
         self._update_title()
         self.notify(f'Problem saved: {path}')
         return True
